@@ -15,7 +15,7 @@ export function PublicProofExperience() {
   return <View style={styles.shell}>
     <View style={styles.brandBar}>
       <Text style={styles.brandName}>VELYQUA 维澜</Text>
-      <Pressable accessibilityRole="link" onPress={() => Linking.openURL(SITE_URLS.marketing)}><Text style={styles.brandLink}>Home ↗</Text></Pressable>
+      <Pressable accessibilityRole="link" accessibilityLabel="VELYQUA product website" style={styles.linkTarget} onPress={() => Linking.openURL(SITE_URLS.marketing)}><Text style={styles.brandLink}>Home ↗</Text></Pressable>
     </View>
     <View style={styles.heading}>
       <View style={styles.headingCopy}>
@@ -27,7 +27,7 @@ export function PublicProofExperience() {
     </View>
     <View style={styles.steps}>{steps.map((item, index) => <Pressable key={item.label} onPress={() => setStep(index)} accessibilityRole="button" accessibilityState={{ selected: step === index }} style={[styles.step, step === index && styles.stepActive]}><Text style={[styles.stepText, step === index && styles.stepTextActive]}>{item.label}</Text></Pressable>)}</View>
     <View style={styles.scene}>
-      <View style={styles.progressRow}><Text style={styles.sceneLabel}>SCENARIO {step + 1} OF {steps.length}</Text><Text style={styles.progressText}>{Math.round((step + 1) / steps.length * 100)}%</Text></View>
+      <View style={styles.progressRow}><Text style={styles.sceneLabel}>SCENARIO {step + 1} OF {steps.length} · SIMULATED</Text><Text style={styles.progressText}>{Math.round((step + 1) / steps.length * 100)}%</Text></View>
       <View style={styles.progressTrack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{steps.map((item, index) => <View key={item.label} style={[styles.progressSegment, index <= step && styles.progressSegmentActive]} />)}</View>
       {step === 1 && <View style={styles.evidenceChoice}>
         <Text style={styles.choiceTitle}>Test the evidence boundary</Text>
@@ -37,7 +37,7 @@ export function PublicProofExperience() {
           <Pressable accessibilityRole="button" accessibilityState={{ selected: missingOxygen }} onPress={() => setMissingOxygen(true)} style={[styles.choiceButton, missingOxygen && styles.choiceSelected]}><Text style={styles.choiceText}>Measurement unavailable</Text></Pressable>
         </View>
       </View>}
-      <Text style={styles.sceneTitle} accessibilityLiveRegion="polite">{current.title}</Text>
+      <Text style={styles.sceneTitle} accessibilityRole="header" accessibilityLiveRegion="polite">{current.title}</Text>
       <Text style={styles.sceneBody}>{current.detail}</Text>
       <View style={styles.metrics}>
         <View style={styles.metric}><Text style={styles.metricLabel}>ILLUSTRATIVE DISSOLVED OXYGEN</Text><Text style={styles.metricValue}>{current.water}</Text></View>
@@ -49,7 +49,7 @@ export function PublicProofExperience() {
         <Pressable accessibilityRole="button" onPress={advance} style={styles.next}><Text style={styles.nextText}>{step === steps.length - 1 ? 'Replay journey ↺' : 'Continue →'}</Text></Pressable>
       </View>
     </View>
-    <View style={styles.boundary}><Text style={styles.boundaryTitle}>What is available today?</Text><Text style={styles.boundaryBody}>VELYQUA supports aquarium records, manual water tests, observations and care history. Camera-based behaviour analysis, individual-animal inference and automated intervention are not shipped capabilities. This walkthrough is educational and never writes fictional values into your aquarium records.</Text><Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://github.com/AndrewLamSingapore/velyqua/blob/main/docs/ANIMAL_ENVIRONMENT_INTELLIGENCE.md')}><Text style={styles.link}>Explore the evidence-gated research roadmap ↗</Text></Pressable><Pressable accessibilityRole="link" onPress={() => Linking.openURL(SITE_URLS.marketing)}><Text style={styles.link}>VELYQUA home ↗</Text></Pressable></View>
+    <View style={styles.boundary}><Text style={styles.boundaryTitle}>What is available today?</Text><Text style={styles.boundaryBody}>VELYQUA supports aquarium records, manual water tests, observations and care history. Camera-based behaviour analysis, individual-animal inference and automated intervention are not shipped capabilities. This walkthrough is educational and never writes fictional values into your aquarium records. The figures are not live telemetry, species-specific safety thresholds, diagnoses or proof of improved welfare.</Text><Pressable accessibilityRole="link" style={styles.linkTarget} onPress={() => Linking.openURL('https://github.com/AndrewLamSingapore/velyqua/blob/main/docs/ANIMAL_ENVIRONMENT_INTELLIGENCE.md')}><Text style={styles.link}>Explore the evidence-gated research roadmap ↗</Text></Pressable><Pressable accessibilityRole="link" style={styles.linkTarget} onPress={() => Linking.openURL(SITE_URLS.marketing)}><Text style={styles.link}>VELYQUA home ↗</Text></Pressable></View>
   </View>;
 }
 
@@ -59,7 +59,7 @@ export function PublicProofExperience() {
 // ink #EAF4F6, muted #7A96A8, line #12314B, amber #D79A24.
 const styles = StyleSheet.create({
   shell: { backgroundColor: '#041523', borderRadius: 22, padding: 22, marginTop: 26, marginBottom: 12, borderWidth: 1, borderColor: '#12314B' },
-  brandBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
+  brandBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 },
   brandName: { color: '#F5FFFF', fontSize: 15, fontWeight: '900', letterSpacing: 2 },
   brandLink: { color: '#4AF0E3', fontSize: 13, fontWeight: '800' },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
@@ -98,13 +98,14 @@ const styles = StyleSheet.create({
   actionLabel: { color: '#4AF0E3', fontSize: 14, fontWeight: '900', letterSpacing: 1 },
   actionText: { color: '#EAF4F6', fontSize: 14, fontWeight: '700', lineHeight: 21, marginTop: 5 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, marginTop: 18 },
-  button: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10, backgroundColor: '#0B2748' },
+  button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10, backgroundColor: '#0B2748' },
   disabled: { opacity: .45 },
   buttonText: { color: '#F5FFFF', fontWeight: '800' },
-  next: { backgroundColor: '#4AF0E3', paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10 },
+  next: { minHeight: 44, justifyContent: 'center', backgroundColor: '#4AF0E3', paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10 },
   nextText: { color: '#010A11', fontWeight: '900' },
   boundary: { paddingTop: 17 },
   boundaryTitle: { color: '#F5FFFF', fontSize: 15, fontWeight: '900' },
   boundaryBody: { color: '#7A96A8', fontSize: 14, lineHeight: 20, marginTop: 6 },
-  link: { color: '#4AF0E3', fontSize: 14, fontWeight: '900', marginTop: 12 }
+  linkTarget: { minHeight: 44, justifyContent: 'center' },
+  link: { color: '#4AF0E3', fontSize: 14, fontWeight: '900', marginTop: 6 }
 });
