@@ -32,7 +32,7 @@ module.exports = function handler(req, res) {
     commercial_isolation: true,
     cloud: { configured: cloudConfigured },
     stable_spine: { server_configured: false, required_for_health: false, retired: true },
-    legacy_personal_jarvis_bridge: { enabled: false, retired: true },
+    retired_predecessor_bridge: { enabled: false, retired: true },
     safety_boundary: 'deterministic policy gate; physical execution remains fail-closed without a verified adapter'
   });
 };
