@@ -11,7 +11,6 @@ const SAFE_EVENT_TYPES = new Set([
 ]);
 
 function json(res, status, value) { res.status(status).json(value); }
-function legacyBridgeEnabled() { return process.env.VELYQUA_LEGACY_PRIME_BRIDGE_ENABLED === '1'; }
 function cors(req, res) {
   const allowed = process.env.VELYQUA_ALLOWED_ORIGIN || 'https://velyqua.vercel.app';
   const origin = String(req.headers.origin || '');
@@ -37,29 +36,6 @@ async function authenticate(req) {
   if (ownerId && data.user.id !== ownerId) return { error: 'Owner access required.', status: 403 };
   return { user: data.user, token };
 }
-function primeConfig(tokenName) {
-  const raw = String(process.env.PRIME_BASE_URL || '').trim();
-  const token = String(process.env[tokenName] || '').trim();
-  let baseUrl;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== 'https:') return null;
-    parsed.pathname = parsed.pathname.replace(/\/$/, ''); parsed.search = ''; parsed.hash = '';
-    baseUrl = parsed.toString().replace(/\/$/, '');
-  } catch { return null; }
-  return token ? { baseUrl, token } : null;
-}
-async function primeRequest(config, path, init) {
-  const response = await fetch(`${config.baseUrl}${path}`, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.token}`, ...(init.headers || {}) },
-    signal: AbortSignal.timeout(8000)
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) { const error = new Error(`PRIME rejected the request with HTTP ${response.status}.`); error.status = response.status; throw error; }
-  return payload;
-}
-
 function stableId(value) {
   let hash = 2166136261;
   for (let index = 0; index < value.length; index += 1) {
@@ -133,35 +109,9 @@ module.exports = async function handler(req, res) {
   }
   const identity = await authenticate(req);
   if (identity.error) return json(res, identity.status, { error: identity.error });
-  try {
-    if (route === 'experiments') {
-      if (!legacyBridgeEnabled()) {
-        return json(res, 410, {
-          error: 'Legacy Personal JARVIS experiment discovery is disabled in commercial VELYQUA Cloud.',
-          commercial_isolation: true
-        });
-      }
-      const config = primeConfig('PRIME_INTEGRATION_TOKEN');
-      if (!config) return json(res, 503, { error: 'Legacy PRIME experiment bridge is not configured.' });
-      const payload = await primeRequest(config, '/api/integrations/portal/experiments', { method: 'GET' });
-      if (!payload || !Array.isArray(payload.experiments)) throw new Error('PRIME experiment feed is malformed.');
-      return json(res, 200, { experiments: payload.experiments });
-    }
-    const event = req.body?.event;
-    if (!event || typeof event !== 'object' || Array.isArray(event)) return json(res, 422, { error: 'A structured event is required.' });
-    if (event.account_id !== identity.user.id) return json(res, 403, { error: 'Event account boundary mismatch.' });
-    if (JSON.stringify(req.body).length > 131072) return json(res, 413, { error: 'Event is too large.' });
-    let canonical;
-    try { canonical = canonicalEvent(event); }
-    catch (error) { return json(res, 422, { error: String(error?.message || error).slice(0, 300) }); }
-    const config = primeConfig('PRIME_SPINE_TOKEN');
-    if (!config) return json(res, 503, { error: 'Canonical PRIME event relay is not configured.' });
-    const payload = await primeRequest(config, '/api/cognitive/events', { method: 'POST', body: JSON.stringify(canonical) });
-    if (!payload || payload.accepted !== true || payload.event_id !== canonical.event_id) throw new Error('PRIME acknowledgement does not match the canonical event.');
-    return json(res, 200, { accepted: true, operation_id: event.operation_id, event_id: canonical.event_id });
-  } catch (error) {
-    return json(res, 502, { error: 'PRIME relay failed.', detail: String(error?.message || error).slice(0, 200) });
-  }
+  // The predecessor PRIME integration is retired; no outbound relay is allowed.
+  // Keep authenticated tombstones so stored outbox items are not silently lost.
+  return json(res, 410, { error: 'The predecessor PRIME integration is retired. An ORQEVIA-specific contract is required for future delivery.', retired: true, migration_target: 'ORQEVIA' });
 };
 
 module.exports._test = { canonicalEvent, stableId };
