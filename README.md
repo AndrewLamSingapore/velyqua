@@ -29,7 +29,7 @@ The responsive public web experience includes a **four-stage, interactive aquari
 
 **Observe → Compare → Respond → Learn**
 
-Visitors can move through a fictional keeper scenario, examine illustrative dissolved-oxygen and fish-zone observations, and consider how a human-led care decision should be documented and followed up. The walkthrough works on mobile browsers and is deliberately separate from the visitor's actual aquarium records.
+Visitors can move through a fictional keeper scenario, examine illustrative dissolved-oxygen and fish-zone observations, test how the explanation changes when oxygen measurement is unavailable, and consider how a human-led care decision should be documented and followed up. The walkthrough works on mobile browsers and is deliberately separate from the visitor's actual aquarium records.
 
 **Important evidence boundary:** The example values (including 7.2 mg/L dissolved oxygen and 9% surface occupancy) are **synthetic educational figures**, not live readings, species-specific safety thresholds, diagnoses, or proof of improved animal welfare. The walkthrough does **not** operate sensors, activate cameras, infer individual-animal health, or control aquarium equipment.
 
@@ -264,3 +264,9 @@ Repository advertising creative, generated through the bounded Higgsfield
 campaign (batch 2026-10-22, zero retries, under the US$0.03 cap):
 
 ![VELYQUA campaign visual](docs/ads/ad-1600x900.png)
+
+## Cinematic experience standard
+
+[Shared Authority cinematic design standard](https://github.com/AndrewLamSingapore/authority-engine/blob/main/docs/CINEMATIC-STANDARD.md) · [Cinematic showcase source](https://github.com/AndrewLamSingapore/authority-engine/blob/main/src/pages/CinematicShowcase.jsx).
+
+The aquarium application remains task-first: water tests, observations, care history and the labelled educational walkthrough. The [marketing website](https://velyqua-website.vercel.app/) owns cinematic storytelling. Use prepared educational illustrations with clear labels, never as a substitute for observed water or animal data. Keep mobile controls, readable measurements and record persistence ahead of visual effects.
