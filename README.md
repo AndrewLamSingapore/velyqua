@@ -17,7 +17,7 @@
 
 Software-first, hardware-agnostic water intelligence, beginning with aquariums. Manual tests, sensors, APIs and human observations feed a common observation model. The ESP32 is an R&D reference node, not a required proprietary device.
 
-[**Explore the product website**](https://velyqua-website.vercel.app/) · [**Open the aquarium app**](https://velyqua.vercel.app/) · [**Architecture Studio**](https://velyqua-workspace.five12345.chatgpt.site/) · [**Discuss this project**](https://authority-engine-app.vercel.app/contact?source=velyqua) · [**Meet Andrew Lam**](https://authority-engine-app.vercel.app/about)
+[**Explore the product website**](https://velyqua-website.vercel.app/) · [**Open the aquarium app**](https://velyqua.vercel.app/) · [**Architecture decisions**](docs/ARCHITECTURE_DECISIONS.md) · [**Discuss this project**](https://authority-engine-app.vercel.app/contact?source=velyqua) · [**Meet Andrew Lam**](https://authority-engine-app.vercel.app/about)
 
 The [product website source](https://github.com/AndrewLamSingapore/velyqua-website) owns the cinematic introduction and shared visual tokens. This repository owns aquarium records, accounts, sync and product logic. Both belong to one VELYQUA experience.
 
