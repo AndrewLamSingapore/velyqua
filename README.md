@@ -29,7 +29,7 @@ The responsive public web experience includes a **four-stage, interactive aquari
 
 **Observe → Compare → Respond → Learn**
 
-Visitors can move through a fictional keeper scenario, examine illustrative dissolved-oxygen and fish-zone observations, and consider how a human-led care decision should be documented and followed up. The walkthrough works on mobile browsers and is deliberately separate from the visitor's actual aquarium records.
+Visitors can move through a fictional keeper scenario, examine illustrative dissolved-oxygen and fish-zone observations, test how the explanation changes when oxygen measurement is unavailable, and consider how a human-led care decision should be documented and followed up. The walkthrough works on mobile browsers and is deliberately separate from the visitor's actual aquarium records.
 
 **Important evidence boundary:** The example values (including 7.2 mg/L dissolved oxygen and 9% surface occupancy) are **synthetic educational figures**, not live readings, species-specific safety thresholds, diagnoses, or proof of improved animal welfare. The walkthrough does **not** operate sensors, activate cameras, infer individual-animal health, or control aquarium equipment.
 
