@@ -233,6 +233,42 @@ def verify_nitrate_comparison(browser, url):
     context.close()
 
 
+def verify_public_walkthrough(browser, url):
+    """Exercise the public synthetic scenario at mobile and desktop widths."""
+    for width in (390, 1280):
+        context = browser.new_context(viewport={"width": width, "height": 844})
+        page = context.new_page()
+        page.goto(url)
+        observe = page.get_by_role("button", name="1 · Observe", exact=True)
+        compare = page.get_by_role("button", name="2 · Compare", exact=True)
+        expect(observe).to_be_visible()
+        expect(page.get_by_text("SCENARIO 1 OF 4 · SIMULATED", exact=True)).to_be_visible()
+        previous = page.get_by_role("button", name="Previous", exact=True)
+        expect(previous).to_be_disabled()
+        compare.focus()
+        compare.press("Enter")
+        expect(page.get_by_role("heading", name="Look for a change, not a diagnosis")).to_be_visible()
+        missing = page.get_by_role("button", name="Measurement unavailable", exact=True)
+        missing.click()
+        expect(page.get_by_role("heading", name="A missing measurement changes the question")).to_be_visible()
+        expect(page.get_by_text("Unavailable", exact=True)).to_be_visible()
+        next_button = page.get_by_role("button", name="Continue →", exact=True)
+        for control in (previous, next_button, missing):
+            box = control.bounding_box()
+            assert box is not None and box["height"] >= 43.5, f"Touch target below 44px at {width}px"
+            assert box["x"] >= -1 and box["x"] + box["width"] <= width + 1, f"Control overflows {width}px viewport"
+        next_button.click()
+        expect(page.get_by_text("SCENARIO 3 OF 4 · SIMULATED", exact=True)).to_be_visible()
+        next_button.click()
+        expect(page.get_by_text("No outcome inferred", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Replay journey ↺", exact=True).click()
+        expect(page.get_by_text("SCENARIO 1 OF 4 · SIMULATED", exact=True)).to_be_visible()
+        compare.click()
+        expect(page.get_by_role("heading", name="Look for a change, not a diagnosis")).to_be_visible()
+        expect(page.get_by_text("6.7 mg/L", exact=True)).to_be_visible()
+        context.close()
+
+
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         with playwright.chromium.launch() as browser:
@@ -242,3 +278,4 @@ if __name__ == "__main__":
             verify_breathing(browser, sys.argv[1])
             verify_ammonia_retest(browser, sys.argv[1])
             verify_nitrate_comparison(browser, sys.argv[1])
+            verify_public_walkthrough(browser, sys.argv[1])
