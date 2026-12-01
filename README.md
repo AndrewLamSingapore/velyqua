@@ -35,7 +35,7 @@ Visitors can move through a fictional keeper scenario, examine illustrative diss
 
 **Currently available:** aquarium records, manual water tests, observations and care history. **Research direction, not shipped:** camera-derived behaviour, individual-animal intelligence and intervention-outcome inference. See the [animal–environment research protocol](docs/ANIMAL_ENVIRONMENT_INTELLIGENCE.md).
 
-**Public access:** The app displays a guest mode whose records are saved on the current device. Signed-in users can use the documented private account and synchronization workflows. Do not confuse guest-device storage with cloud-backed accounts.
+**Public access:** The default web build opens directly in device-local guest mode and does not initialize sign-in or cloud synchronization. Private account and synchronization workflows exist in native builds and in web builds explicitly configured with `EXPO_PUBLIC_PUBLIC_ACCESS_MODE=false` and valid cloud configuration. Do not confuse guest-device storage with cloud-backed accounts; guest records are not automatically migrated into a private account. Verify the deployed configuration and account flows separately before claiming authenticated web availability.
 
 [Try the interactive walkthrough](https://velyqua.vercel.app/) · [Read the source implementation](src/product/PublicProofExperience.tsx) · [Report feedback](https://github.com/AndrewLamSingapore/velyqua/issues)
 
