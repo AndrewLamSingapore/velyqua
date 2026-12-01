@@ -11,7 +11,6 @@ const SAFE_EVENT_TYPES = new Set([
 ]);
 
 function json(res, status, value) { res.status(status).json(value); }
-function legacyBridgeEnabled() { return process.env.VELYQUA_LEGACY_PRIME_BRIDGE_ENABLED === '1'; }
 function cors(req, res) {
   const allowed = process.env.VELYQUA_ALLOWED_ORIGIN || 'https://velyqua.vercel.app';
   const origin = String(req.headers.origin || '');
@@ -135,17 +134,13 @@ module.exports = async function handler(req, res) {
   if (identity.error) return json(res, identity.status, { error: identity.error });
   try {
     if (route === 'experiments') {
-      if (!legacyBridgeEnabled()) {
-        return json(res, 410, {
-          error: 'Legacy Personal JARVIS experiment discovery is disabled in commercial VELYQUA Cloud.',
-          commercial_isolation: true
-        });
-      }
-      const config = primeConfig('PRIME_INTEGRATION_TOKEN');
-      if (!config) return json(res, 503, { error: 'Legacy PRIME experiment bridge is not configured.' });
-      const payload = await primeRequest(config, '/api/integrations/portal/experiments', { method: 'GET' });
-      if (!payload || !Array.isArray(payload.experiments)) throw new Error('PRIME experiment feed is malformed.');
-      return json(res, 200, { experiments: payload.experiments });
+      // Retired protocol: keep the route as an explicit fail-closed tombstone
+      // so stale clients cannot reopen private experiment discovery with env flags.
+      return json(res, 410, {
+        error: 'The former owner experiment bridge is retired. VELYQUA operates independently.',
+        commercial_isolation: true,
+        retired: true
+      });
     }
     const event = req.body?.event;
     if (!event || typeof event !== 'object' || Array.isArray(event)) return json(res, 422, { error: 'A structured event is required.' });
