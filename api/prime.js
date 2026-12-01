@@ -132,31 +132,9 @@ module.exports = async function handler(req, res) {
   }
   const identity = await authenticate(req);
   if (identity.error) return json(res, identity.status, { error: identity.error });
-  try {
-    if (route === 'experiments') {
-      // Retired protocol: keep the route as an explicit fail-closed tombstone
-      // so stale clients cannot reopen private experiment discovery with env flags.
-      return json(res, 410, {
-        error: 'The former owner experiment bridge is retired. VELYQUA operates independently.',
-        commercial_isolation: true,
-        retired: true
-      });
-    }
-    const event = req.body?.event;
-    if (!event || typeof event !== 'object' || Array.isArray(event)) return json(res, 422, { error: 'A structured event is required.' });
-    if (event.account_id !== identity.user.id) return json(res, 403, { error: 'Event account boundary mismatch.' });
-    if (JSON.stringify(req.body).length > 131072) return json(res, 413, { error: 'Event is too large.' });
-    let canonical;
-    try { canonical = canonicalEvent(event); }
-    catch (error) { return json(res, 422, { error: String(error?.message || error).slice(0, 300) }); }
-    const config = primeConfig('PRIME_SPINE_TOKEN');
-    if (!config) return json(res, 503, { error: 'Canonical PRIME event relay is not configured.' });
-    const payload = await primeRequest(config, '/api/cognitive/events', { method: 'POST', body: JSON.stringify(canonical) });
-    if (!payload || payload.accepted !== true || payload.event_id !== canonical.event_id) throw new Error('PRIME acknowledgement does not match the canonical event.');
-    return json(res, 200, { accepted: true, operation_id: event.operation_id, event_id: canonical.event_id });
-  } catch (error) {
-    return json(res, 502, { error: 'PRIME relay failed.', detail: String(error?.message || error).slice(0, 200) });
-  }
+  // The predecessor PRIME integration is retired; no outbound relay is allowed.
+  // Keep authenticated tombstones so stored outbox items are not silently lost.
+  return json(res, 410, { error: 'The predecessor PRIME integration is retired. An ORQEVIA-specific contract is required for future delivery.', retired: true, migration_target: 'ORQEVIA' });
 };
 
 module.exports._test = { canonicalEvent, stableId };
