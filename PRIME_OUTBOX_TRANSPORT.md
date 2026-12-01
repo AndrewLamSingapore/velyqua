@@ -1,8 +1,10 @@
 > Portfolio status: [STATUS.md](https://github.com/AndrewLamSingapore/orqevia/blob/main/STATUS.md) is the sole portfolio status reference. Each product owns its source, configuration, contracts and domain records. The [operational manifest](https://github.com/AndrewLamSingapore/orqevia/blob/main/governance/operational-manifest.json) provides dated ORQEVIA component and observation references; it does not establish deployment status.
 
-# PRIME Owner Bridge
+# Historical PRIME Owner Bridge — Retired Experiment Discovery
 
-VELYQUA now invokes its ordered experiment outbox through an authenticated server-side owner bridge.
+The former owner experiment-discovery bridge is retired: the client does not initiate it, and `/api/prime-experiments` permanently returns HTTP 410. The historical contract below is retained as migration evidence. The separately authenticated `/api/prime-events` observation-only transport remains implemented for controlled compatibility, but its production runtime delivery is not verified here.
+
+Historically, VELYQUA invoked its ordered experiment outbox through an authenticated server-side owner bridge.
 
 - The app sends its existing Supabase owner session to the same-origin bridge.
 - The bridge verifies that session and requires the configured `VELYQUA_OWNER_USER_ID`.
