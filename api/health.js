@@ -18,7 +18,6 @@ module.exports = function handler(req, res) {
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
   const cloudConfigured = secureUrl(supabaseUrl) && configured(supabaseKey);
-  const spineServerConfigured = secureUrl(process.env.PRIME_BASE_URL) && configured(process.env.PRIME_SPINE_TOKEN);
 
   // VELYQUA is independently healthy when its own cloud backend is configured.
   // PRIME is an optional stable-spine integration and must not make the
@@ -32,7 +31,7 @@ module.exports = function handler(req, res) {
     revision: process.env.VERCEL_GIT_COMMIT_SHA || null,
     commercial_isolation: true,
     cloud: { configured: cloudConfigured },
-    stable_spine: { server_configured: spineServerConfigured, required_for_health: false },
+    stable_spine: { server_configured: false, required_for_health: false, retired: true },
     legacy_personal_jarvis_bridge: { enabled: false, retired: true },
     safety_boundary: 'deterministic policy gate; physical execution remains fail-closed without a verified adapter'
   });
