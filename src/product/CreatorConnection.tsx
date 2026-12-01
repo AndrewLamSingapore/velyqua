@@ -5,7 +5,7 @@ const projects: Array<[string, string, string]> = [
   ['ORQEVIA · 奥启维亚', 'Try a decision walkthrough and inspect the reasoning', 'https://authority-engine-app.vercel.app/orqevia?utm_source=velyqua&utm_medium=cross_app'],
   ['Authority Engine', 'Operations, analytics and Andrew’s work', 'https://authority-engine-app.vercel.app/'],
   ['The Portal', 'Explore connections between ideas', 'https://the-portal-ten.vercel.app/'],
-  ['Living Worlds', 'Make a choice in an interactive world', 'https://game-platform-wine-nine.vercel.app/'],
+  ['Living Worlds', 'Make a choice in an interactive world', 'https://living-worlds-andrew-lam-singapore.vercel.app/'],
   ['Sky Tablet', 'An ancient city and a living sky', 'https://sky-tablet.vercel.app/'],
 ];
 
