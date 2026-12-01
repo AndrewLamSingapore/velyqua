@@ -264,3 +264,9 @@ Repository advertising creative, generated through the bounded Higgsfield
 campaign (batch 2026-10-22, zero retries, under the US$0.03 cap):
 
 ![VELYQUA campaign visual](docs/ads/ad-1600x900.png)
+
+## Cinematic experience standard
+
+[Shared Authority cinematic design standard](https://github.com/AndrewLamSingapore/authority-engine/blob/main/docs/CINEMATIC-STANDARD.md) · [Cinematic showcase source](https://github.com/AndrewLamSingapore/authority-engine/blob/main/src/pages/CinematicShowcase.jsx).
+
+The aquarium application remains task-first: water tests, observations, care history and the labelled educational walkthrough. The [marketing website](https://velyqua-website.vercel.app/) owns cinematic storytelling. Use prepared educational illustrations with clear labels, never as a substitute for observed water or animal data. Keep mobile controls, readable measurements and record persistence ahead of visual effects.
