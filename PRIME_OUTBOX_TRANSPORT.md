@@ -2,7 +2,7 @@
 
 # Historical PRIME Owner Bridge — Retired Experiment Discovery
 
-The former owner experiment-discovery bridge is retired: the client does not initiate it, and `/api/prime-experiments` permanently returns HTTP 410. The historical contract below is retained as migration evidence. The separately authenticated `/api/prime-events` observation-only transport remains implemented for controlled compatibility, but its production runtime delivery is not verified here.
+The former owner experiment-discovery bridge is retired: the client does not initiate it, and `/api/prime-experiments` permanently returns HTTP 410. The historical contract below is retained as migration evidence. The old `/api/prime-events` endpoint also returns HTTP 410 after authentication; both predecessor PRIME routes are retired. Existing local outbox records are preserved. A future ORQEVIA-specific delivery contract requires independent design and acceptance before activation.
 
 Historically, VELYQUA invoked its ordered experiment outbox through an authenticated server-side owner bridge.
 
