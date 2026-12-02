@@ -13,6 +13,18 @@
 
 > **Reconstruction provenance:** `main` contains the clean-room 0.6 capability reconstruction created from `main@8ed08da`. It is not a recovery of the unavailable historical checkpoint `9c224ec`, and it does not close any external release gate. See [`RECONSTRUCTION_NOTICE.md`](RECONSTRUCTION_NOTICE.md).
 
+## How it works — public engine and evidence
+
+**Manual-first aquarium intelligence — local records, explainable care rules, sync and water-change estimates; sensing and AI research.**
+
+**Decision/data flow:** Manual observations → validation and freshness checks → care-state rules and estimates → local record and outbox → optional authenticated sync → keeper review.
+
+**Inspect the implementation:** [Domain logic](src/domain), [storage](src/storage), [sync](src/sync), [capability registry](src/os), [architecture decisions](docs/ARCHITECTURE_DECISIONS.md), [setup](SETUP_SIMPLE.md).
+
+**Reproduce and understand the limits:** Follow the owning setup and test commands using disposable records. Missing or stale measurements lower confidence. Freshwater only; no disease diagnosis or validated physical sensing. Guest web records are device-local by default.
+
+[Public CI history](https://github.com/AndrewLamSingapore/velyqua/actions). Source, automated checks, live deployment and independently verified outcomes are separate. Public logic is inspectable; private records, credentials and runtime contents remain protected. AI-assisted development is not a claim of unaided authorship.
+
 ## Intelligence for Living Water
 
 Software-first, hardware-agnostic water intelligence, beginning with aquariums. Manual tests, sensors, APIs and human observations feed a common observation model. The ESP32 is an R&D reference node, not a required proprietary device.
