@@ -60,3 +60,8 @@ periodic tests only
 ```
 
 The result should tell us what the cheapest sufficient instrument actually is.
+## Ammonia reference agreement prerequisite
+The candidate [ammonia experimental validation framework](../../docs/AMMONIA_EXPERIMENTAL_VALIDATION.md) evaluates chemical reference agreement and standard-check residual change separately from the V0 predictive experiment. It does not implement or prove the periodic-testing versus fusion comparator. Retain the original predictive evaluation gate above.
+
+## Matched-window benchmark candidate
+See [FUSION_BENCHMARK_PROTOCOL.md](../../docs/FUSION_BENCHMARK_PROTOCOL.md). Offline scoring of supplied matched decision streams reports pre-onset detection, misses, negative-window false alarms, unavailable decisions and paired lead-time gain. This does not generate the periodic baseline or fusion predictions; actual telemetry, predeclared labels, locked decisions, ablation, cost and prospective evidence remain required.

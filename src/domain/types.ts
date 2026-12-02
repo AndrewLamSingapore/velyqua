@@ -184,6 +184,7 @@ export type Recommendation = {
   evidence: string[];
   showBreathingHistory?: boolean;
   showLossHistory?: boolean;
+  showMissingHistory?: boolean;
   showConditionHistory?: boolean;
   retestDetail?: string;
 };

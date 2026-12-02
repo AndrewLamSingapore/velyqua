@@ -2,10 +2,11 @@ import { sampleSourceLabel } from '../domain/types';
 import { nitrateComparison } from '../domain/nitrateComparison';
 import React, { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { activeBreathingReports, evaluateTank } from '../domain/decisionEngine';
+import { activeBreathingReports, activeMissingReports, evaluateTank } from '../domain/decisionEngine';
 import { Tank } from '../domain/types';
 import { CreatorConnection } from './CreatorConnection';
 import { PublicProofExperience } from './PublicProofExperience';
+import { AmmoniaIntelligencePreview } from './AmmoniaIntelligencePreview';
 import { SITE_URLS } from '../brand/urls';
 
 type Screen = 'home' | 'live' | 'history' | 'alerts' | 'people' | 'system';
@@ -55,7 +56,7 @@ function Home({ tank, onQuickUpdate, publicAccess, onHistory }: { onHistory: () 
   const recommendation = useMemo(() => evaluateTank(tank), [tank]);
   const latest = tank.readings.filter(item => item.sampleSource !== 'tap').sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
   const state = recommendation.state;
-  const showRecommendation = tank.readings.length > 0 || recommendation.showBreathingHistory || recommendation.showLossHistory || recommendation.showConditionHistory || recommendation.retestDetail;
+  const showRecommendation = tank.readings.length > 0 || recommendation.showBreathingHistory || recommendation.showLossHistory || recommendation.showMissingHistory || recommendation.showConditionHistory || recommendation.retestDetail;
   return <>
     <View style={styles.heroRow}>
       <View style={styles.heroCopy}><Text style={styles.kicker}>INTELLIGENCE FOR LIVING WATER</Text><Text accessibilityRole="header" style={styles.hero}>Understand your water. Remember every change.</Text><Text style={styles.subhero}>Water tests, keeper observations and care history in one place. Start with what you can observe, then follow what changes over time.</Text></View>
@@ -67,10 +68,12 @@ function Home({ tank, onQuickUpdate, publicAccess, onHistory }: { onHistory: () 
       {recommendation.retestDetail && <Text style={styles.darkBody}>{recommendation.retestDetail}</Text>}
       {recommendation.showConditionHistory && <Pressable accessibilityRole="button" onPress={onHistory} style={styles.lightButton}><Text style={styles.lightButtonText}>View body condition history</Text></Pressable>}
       {recommendation.showBreathingHistory && <Pressable accessibilityRole="button" onPress={onHistory} style={styles.lightButton}><Text style={styles.lightButtonText}>Review breathing observations</Text></Pressable>}
+      {recommendation.showMissingHistory && <Pressable accessibilityRole="button" onPress={onHistory} style={styles.lightButton}><Text style={styles.lightButtonText}>Review missing fish reports</Text></Pressable>}
       {recommendation.showLossHistory && <Pressable accessibilityRole="button" onPress={onHistory} style={styles.lightButton}><Text style={styles.lightButtonText}>View loss history</Text></Pressable>}
       <Pressable accessibilityRole="button" style={styles.lightButton} onPress={onQuickUpdate}><Text style={styles.lightButtonText}>Record an observation</Text></Pressable>
     </Panel>
     {publicAccess && <PublicProofExperience />}
+    <AmmoniaIntelligencePreview />
     <Text style={styles.sectionTitle}>At a glance</Text>
     <View style={styles.metricGrid}>
       <Metric label="WATER" value={latest ? `${latest.value} ${latest.unit}` : '—'} note={latest ? `${latest.parameter} · ${ageLabel(latest.observedAt)}` : 'No physical readings'} muted={!latest} />
@@ -107,8 +110,7 @@ type ResolveMissing = (id: string, outcome: 'fish_found' | 'livestock_loss' | 'b
 function History({ tank, onResolveMissing }: { tank: Tank; onResolveMissing: ResolveMissing }) {
   const comparison = nitrateComparison(tank.readings);
   const [error, setError] = useState('');
-  const resolved = new Set(tank.activities.filter(item => item.type === 'fish_found' || item.type === 'livestock_loss').map(item => item.relatedRecordId));
-  const openCases = tank.activities.filter(item => item.type === 'fish_missing' && !resolved.has(item.id));
+  const openCases = activeMissingReports(tank);
   const resolve = async (id: string, outcome: 'fish_found' | 'livestock_loss' | 'breathing_resolved') => {
     try { setError(''); await onResolveMissing(id, outcome); }
     catch { setError('Could not save the outcome. Please try again.'); }
