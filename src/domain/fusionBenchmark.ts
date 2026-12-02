@@ -34,7 +34,7 @@ export function evaluateFusionBenchmark(input:FusionBenchmark){
  const ordered=[...input.windows].filter(w=>Number.isFinite(time(w.startAt))&&Number.isFinite(time(w.endAt))).sort((a,b)=>time(a.startAt)-time(b.startAt));
  const latestEnd=new Map<string,number>();
  for(const w of ordered){if((latestEnd.get(w.tankId)??-Infinity)>=time(w.startAt))return reject('overlapping_tank_windows');latestEnd.set(w.tankId,time(w.endAt));}
- const rows:Row[]=input.windows.map(w=>{
+ const rows:Row[]=input.windows.map((w:Window)=>{
   const exclude=(reason:string):Excluded=>({id:w.id,kind:'excluded',reason});
   const start=time(w.startAt),end=time(w.endAt),label=w.label;
   if(!nonempty(w.tankId)||!Number.isFinite(start)||!Number.isFinite(end)||start>=end||time(input.plannedAt)>start)return exclude('invalid_window');
@@ -43,12 +43,12 @@ export function evaluateFusionBenchmark(input:FusionBenchmark){
   // Labels must be withheld until after the evaluation window; this is an asserted chronology, not proof.
   if(!(time(label.availableAt)>end)||(label.kind==='event'&&(!Number.isFinite(eventAt)||eventAt<start||eventAt>end))||
     (label.kind==='no_event'&&label.eventAt!==undefined))return exclude('invalid_label_time');
-  if(!Array.isArray(w.evidence)||w.evidence.some(e=>!e||!nonempty(e.id)||!nonempty(e.rawReference)||e.rawReference===label.reference||
+  if(!Array.isArray(w.evidence)||w.evidence.some((e:Evidence)=>!e||!nonempty(e.id)||!nonempty(e.rawReference)||e.rawReference===label.reference||
     e.tankId!==w.tankId||!['periodic','continuous'].includes(e.kind)||!Number.isFinite(time(e.observedAt))||
     !Number.isFinite(time(e.availableAt))||time(e.observedAt)>time(e.availableAt)||time(e.availableAt)>end)||
-    !unique(w.evidence.map(e=>e.id)))return exclude('invalid_evidence');
-  const evidence=new Map(w.evidence.map(e=>[e.id,e]));
-  const periodic=w.evidence.filter(e=>e.kind==='periodic').map(e=>e.id).sort();
+    !unique(w.evidence.map((e:Evidence)=>e.id)))return exclude('invalid_evidence');
+  const evidence=new Map<string,Evidence>(w.evidence.map((e:Evidence)=>[e.id,e] as const));
+  const periodic=w.evidence.filter((e:Evidence)=>e.kind==='periodic').map((e:Evidence)=>e.id).sort();
   const validArm=(arm:Arm,baseline:boolean)=>{
    if(!arm||arm.revision!==(baseline?input.baselineRevision:input.fusionRevision)||!Array.isArray(arm.periodicIds)||
     JSON.stringify([...arm.periodicIds].sort())!==JSON.stringify(periodic)||!Array.isArray(arm.decisions)||!arm.decisions.length)return false;
@@ -62,7 +62,7 @@ export function evaluateFusionBenchmark(input:FusionBenchmark){
   };
   if(!validArm(w.baseline,true)||!validArm(w.fusion,false))return exclude('invalid_arm_or_future_evidence');
   // Compare identical decision opportunities; do not reward a weakened or missing baseline stream.
-  if(JSON.stringify(w.baseline.decisions.map(d=>d.at))!==JSON.stringify(w.fusion.decisions.map(d=>d.at)))return exclude('unmatched_decision_schedule');
+  if(JSON.stringify(w.baseline.decisions.map((d:Decision)=>d.at))!==JSON.stringify(w.fusion.decisions.map((d:Decision)=>d.at)))return exclude('unmatched_decision_schedule');
   const kind=label.kind as 'event'|'no_event';
   const baseline=score(w.baseline,kind,eventAt),fusion=score(w.fusion,kind,eventAt);
   return {id:w.id,kind:'paired',label:kind,baseline,fusion,incrementalLeadHours:baseline.leadHours!==null&&fusion.leadHours!==null?fusion.leadHours-baseline.leadHours:null};
