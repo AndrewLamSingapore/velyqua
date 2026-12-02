@@ -1,3 +1,4 @@
+import { ammoniaSensitivity } from '../domain/ammoniaSensitivity';
 import { estimateAmmoniaSpeciation, type AmmoniaConvention, type AmmoniaInputs } from '../domain/ammoniaSpeciation';
 
 export const demoDefaults = { ph: 8, temperature: 26, total: 1, convention: 'mg/L as N (total ammonia)' as AmmoniaConvention, evidence: 'aligned' as const };
@@ -17,4 +18,17 @@ export function ammoniaDemo(input: DemoInput) {
       observedAt: input.evidence === 'misaligned' ? '2026-12-02T00:50:00.000Z' : evaluatedAt }
   };
   return estimateAmmoniaSpeciation(data, policy, evaluatedAt);
+}
+
+/** Assumptions for the fictional scenario only. Not kit specifications. */
+export function ammoniaDemoRange(input:DemoInput, profile:'narrow'|'wide'){
+  const nominal=ammoniaDemo(input);
+  if(nominal.kind!=='estimate')return null;
+  const [a,p,t]=profile==='narrow'?[.1,.1,1] as const:[.25,.2,2] as const;
+  return ammoniaSensitivity(nominal.inputs,nominal.policy,nominal.evaluatedAt,{
+    ammonia:{lower:Math.max(0,input.total-a),upper:input.total+a,convention:input.convention},
+    ph:{lower:input.ph-p,upper:input.ph+p,unit:'pH'},
+    temperature:{lower:input.temperature-t,upper:input.temperature+t,unit:'°C'},
+    basis:'Illustrative absolute input deviations; nonnegative TAN lower endpoint'
+  });
 }

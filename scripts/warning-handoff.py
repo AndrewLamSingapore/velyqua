@@ -280,6 +280,11 @@ def verify_ammonia_experiment(browser, url):
         open_button.focus()
         open_button.press("Enter")
         expect(page.get_by_text("5.75%", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Narrow example bounds", exact=True).click()
+        expect(page.get_by_text("Conditional sensitivity range", exact=True)).to_be_visible()
+        narrow = page.get_by_text("Molecular NH₃ range:", exact=False).inner_text()
+        page.get_by_role("button", name="Wide example bounds", exact=True).click()
+        expect(page.get_by_text("Molecular NH₃ range:", exact=False)).not_to_have_text(narrow)
         page.get_by_role("button", name="pH 9", exact=True).click()
         expect(page.get_by_text("5.75%", exact=True)).to_have_count(0)
         for choice in ("Temperature unavailable", "Measurements misaligned", "Reporting convention unknown"):
@@ -287,12 +292,14 @@ def verify_ammonia_experiment(browser, url):
             control.click()
             expect(page.get_by_role("heading", name="Estimate unavailable", exact=True)).to_be_visible()
             expect(page.get_by_text("Estimated molecular NH₃:", exact=False)).to_have_count(0)
+            expect(page.get_by_text("Conditional sensitivity range", exact=True)).to_have_count(0)
             box = control.bounding_box()
             assert box is not None and box["height"] >= 43.5
             assert box["x"] >= -1 and box["x"] + box["width"] <= width + 1
         page.get_by_role("button", name="Reset ammonia experiment", exact=True).click()
         expect(page.get_by_text("5.75%", exact=True)).to_be_visible()
         expect(before).to_be_visible()
+        expect(page.get_by_text("Conditional sensitivity range", exact=True)).to_have_count(0)
         page.get_by_role("tab", name="History").click()
         expect(page.get_by_text("No water history yet", exact=True)).to_be_visible()
         page.reload()

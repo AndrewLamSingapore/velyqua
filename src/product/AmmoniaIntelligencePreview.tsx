@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { brandTokens as t } from '../brand/tokens';
-import { ammoniaDemo, demoDefaults, type DemoInput } from './ammoniaDemo';
+import { ammoniaDemo, ammoniaDemoRange, demoDefaults, type DemoInput } from './ammoniaDemo';
 
 function Choices<T extends string | number>({ label, choices, value, onChange }: { label: string; choices: readonly {value:T;label:string}[]; value:T; onChange:(value:T)=>void }) {
   return <View style={styles.group}><Text style={styles.label}>{label}</Text><View style={styles.row}>{choices.map(item=>
@@ -27,6 +27,8 @@ export function AmmoniaIntelligencePreview(){
   const [input,setInput]=useState<DemoInput>({...demoDefaults});
   const change=<K extends keyof DemoInput,>(key:K,value:DemoInput[K])=>setInput(previous=>({...previous,[key]:value}));
   const result=ammoniaDemo(input);
+  const [profile,setProfile]=useState<'none'|'narrow'|'wide'>('none');
+  const sensitivity=profile==='none'?null:ammoniaDemoRange(input,profile);
   return <View style={styles.shell}>
     <Text style={styles.kicker}>SCIENTIFIC INTELLIGENCE · SYNTHETIC ONLY</Text>
     <Text accessibilityRole="header" style={styles.title}>Ammonia intelligence</Text>
@@ -38,6 +40,7 @@ export function AmmoniaIntelligencePreview(){
       <Choices label="Total ammonia (synthetic concentration)" choices={numbers([0,0.25,1,2],' mg/L')} value={input.total} onChange={v=>change('total',v)}/>
       <Choices<DemoInput['convention']> label="Explicit mass reporting convention" choices={[{value:'mg/L as N (total ammonia)',label:'Total ammonia as nitrogen'},{value:'mg/L as NH3 (total ammonia equivalent)',label:'Total ammonia as NH₃ equivalent'}]} value={input.convention} onChange={v=>change('convention',v)}/>
       <Choices<DemoInput['evidence']> label="Synthetic evidence availability" choices={[{value:'aligned',label:'Aligned measurements'},{value:'unavailable',label:'Temperature unavailable'},{value:'misaligned',label:'Measurements misaligned'},{value:'unknown_convention',label:'Reporting convention unknown'}]} value={input.evidence} onChange={v=>change('evidence',v)}/>
+      <Choices<'none'|'narrow'|'wide'> label="Illustrative measurement deviations" choices={[{value:'none',label:'Nominal only'},{value:'narrow',label:'Narrow example bounds'},{value:'wide',label:'Wide example bounds'}]} value={profile} onChange={setProfile}/>
       <View accessibilityLiveRegion="polite" style={styles.result}>
         {result.kind==='estimate'?<>
           <Text style={styles.label}>Estimated un-ionised NH₃ fraction</Text><Text style={styles.value}>{(result.fraction*100).toFixed(2)}%</Text>
@@ -45,10 +48,18 @@ export function AmmoniaIntelligencePreview(){
           <Text style={styles.body}>Estimated NH₃-N: {result.unIonizedMgNPerL.toFixed(4)} mg N/L</Text>
           <Text style={styles.body}>Estimated molecular NH₃: {result.unIonizedMgNH3PerL.toFixed(4)} mg NH₃/L</Text>
           <Text style={styles.body}>Remaining fraction is NH₄⁺. All values are estimates from fictional inputs.</Text>
+          {sensitivity?.kind==='range'&&<View style={styles.group}>
+            <Text style={styles.label}>Conditional sensitivity range</Text>
+            <Text style={styles.body}>Assumed deviations: {profile==='narrow'?'±0.1 mg/L, ±0.1 pH, ±1 °C':'±0.25 mg/L, ±0.2 pH, ±2 °C'}. Total ammonia cannot be negative; lower endpoint limited to zero.</Text>
+            <Text style={styles.body}>NH₃ fraction range: {(sensitivity.fraction.lower*100).toPrecision(3)}–{(sensitivity.fraction.upper*100).toPrecision(3)}%</Text>
+            <Text style={styles.body}>Molecular NH₃ range: {sensitivity.unIonizedMgNH3PerL.lower.toPrecision(3)}–{sensitivity.unIonizedMgNH3PerL.upper.toPrecision(3)} mg NH₃/L</Text>
+            <Text style={styles.small}>Illustrative assumptions, not instrument accuracy or a statistical confidence interval. Unmodelled error is not covered.</Text>
+          </View>}
+          {sensitivity?.kind==='unavailable'&&<Text style={styles.body}>Sensitivity range unavailable: assumed bounds are not usable.</Text>}
         </>:<><Text accessibilityRole="header" style={styles.title}>Estimate unavailable</Text><Text style={styles.body}>{explanation[result.reason]}</Text></>}
         <Text style={styles.small}>Model: {result.revision}. No validated uncertainty interval, toxicity classification, safety threshold or treatment recommendation.</Text>
       </View>
-      <Pressable accessibilityRole="button" onPress={()=>setInput({...demoDefaults})} style={styles.choice}><Text style={styles.choiceText}>Reset ammonia experiment</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={()=>{setInput({...demoDefaults});setProfile('none');}} style={styles.choice}><Text style={styles.choiceText}>Reset ammonia experiment</Text></Pressable>
     </View>}
     <Text style={styles.small}>This experiment never saves records, reads your aquarium data or changes Aqua Now. The displayed choices are illustrative values, not recommended conditions.</Text>
   </View>;
