@@ -270,3 +270,13 @@ campaign (batch 2026-10-22, zero retries, under the US$0.03 cap):
 [Shared Authority cinematic design standard](https://github.com/AndrewLamSingapore/authority-engine/blob/main/docs/CINEMATIC-STANDARD.md) · [Cinematic showcase source](https://github.com/AndrewLamSingapore/authority-engine/blob/main/src/pages/CinematicShowcase.jsx).
 
 The aquarium application remains task-first: water tests, observations, care history and the labelled educational walkthrough. The [marketing website](https://velyqua-website.vercel.app/) owns cinematic storytelling. Use prepared educational illustrations with clear labels, never as a substitute for observed water or animal data. Keep mobile controls, readable measurements and record persistence ahead of visual effects.
+
+<!-- portfolio-cinematic-alignment-20261202 -->
+## The wider journey — from experience to possibility
+
+Living-water observations and care records; pilot research is distinct from validated outcomes. This is one chapter in Andrew Lam's wider work connecting operations experience, applied AI, scientific curiosity and ongoing cloud engineering learning.
+
+[Follow the cinematic journey](https://authority-engine-app.vercel.app/cinematic) · [Inspect operating evidence](https://authority-engine-app.vercel.app/evidence) · [Explore the complete GitHub portfolio](https://github.com/AndrewLamSingapore) · [Connect on LinkedIn](https://www.linkedin.com/in/lam-teck-sing-andrew-79886719/)
+
+Sky Tablet's Project Genesis and Authority Engine's updated cinematic journey have been merged in source; deployment and independent acceptance remain separate. Each product retains ownership of its source, data, runtime and release gates. No new private integration, commercial availability or verified outcome is implied by this narrative alignment.
+<!-- /portfolio-cinematic-alignment-20261202 -->
