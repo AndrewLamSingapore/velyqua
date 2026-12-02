@@ -26,3 +26,6 @@ The deterministic interval module evaluates the lower and upper corners of a sup
 
 ## Research provenance adapter
 See [AMMONIA_RESEARCH_RECORDS.md](AMMONIA_RESEARCH_RECORDS.md). A local experimental adapter requires explicit physical-reference assertions and method, verification, raw-record and time provenance before nominal calculation. References are not authenticated; fixtures exercise structure only. Bounds remain optional and no default accuracy is assumed. The canonical Observation specification and current storage are unchanged.
+
+## Reference agreement evaluation
+See [AMMONIA_EXPERIMENTAL_VALIDATION.md](AMMONIA_EXPERIMENTAL_VALIDATION.md). An offline session evaluator compares provenance-qualified estimates to asserted independent molecular NH3 references with explicit timing and exclusion checks; reports error metrics and conditional range inclusion without treating them as prediction accuracy. A separate standard-check residual comparison records change without claiming calibration acceptance. All tests are fictional; real reference and prospective fusion evidence remain outstanding.

@@ -7,6 +7,7 @@
 - Added a freshwater equilibrium model and isolated synthetic preview with explicit mass conventions, selectable pH, temperature and total ammonia, and unavailable-evidence branches.
 - Added conditional ammonia sensitivity ranges for explicit hypothetical input bounds, without implying statistical confidence or instrument accuracy.
 - Added a separate experimental research provenance adapter and collection worksheet; method and verification assertions are structurally checked, not independently authenticated.
+- Added an offline experimental reference-agreement evaluator, exclusion accounting and standard-check residual comparison; no physical evidence or predictive acceptance claimed.
 - No aquarium records, care rules, validated uncertainty bounds or scientific risk classifications are changed.
 
 ## 0.4.0 — Living-water product foundation

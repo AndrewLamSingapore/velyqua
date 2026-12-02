@@ -60,3 +60,5 @@ periodic tests only
 ```
 
 The result should tell us what the cheapest sufficient instrument actually is.
+## Ammonia reference agreement prerequisite
+The candidate [ammonia experimental validation framework](../../docs/AMMONIA_EXPERIMENTAL_VALIDATION.md) evaluates chemical reference agreement and standard-check residual change separately from the V0 predictive experiment. It does not implement or prove the periodic-testing versus fusion comparator. Retain the original predictive evaluation gate above.
