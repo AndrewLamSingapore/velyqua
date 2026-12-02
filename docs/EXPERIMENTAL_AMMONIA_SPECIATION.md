@@ -1,0 +1,19 @@
+# Experimental ammonia speciation — calculation candidate v0.1.0
+
+Source baseline: app main 164aa55e4cf96dba15d57760b190bd72aa2f80de. Independent of concern-triage PR #138. Date: 2 December 2026.
+
+## Scientific references
+- Emerson, Russo, Lund and Thurston (1975), Aqueous Ammonia Equilibrium Calculations: Effect of pH and Temperature, DOI 10.1139/f75-274.
+- US EPA (2013), Aquatic Life Ambient Water Quality Criteria for Ammonia—Freshwater, chemical speciation section: https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100IKWL.TXT
+- US EPA (1979), Aqueous Ammonia Equilibrium Tabulation of Percent Un-Ionized Ammonia, section II: https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=30000I7U.TXT
+- UF/IFAS FA031, Ammonia in Aquatic Systems, Table 1: https://ask.ifas.ufl.edu/publication/FA031
+
+pKa = 0.09018 + 2729.92/(273.2 + temperature Celsius); fraction NH3 = 1/(1+10^(pKa-pH)). Restrict the research implementation to the published EPA zero-salinity reference table domain (0–40 C, pH 5–12). These bounds are a model domain, NOT safe husbandry ranges. Ionic strength can change the equilibrium; do not use for saline/unknown water or claim correction for very hard water.
+
+Explicit input conventions: total ammonia as mg N/L or as mg NH3 equivalent/L; conversion ratio 17.031/14.007. Plain mg/L, free NH3, ppm, undocumented historical ammonia and unknown reporting conventions cannot be inferred. Report NH3-N and molecular NH3 separately. No toxicity threshold or treatment rule.
+
+## Engineering gate
+All observations must be from the same explicitly identified tank, confirmed, valid quality, dated using canonical UTC ISO timestamps, with method and unique IDs. The caller supplies an explicit clock and research age/skew policy; no default or approved production timing thresholds. Unit tests use illustrative 60-minute/5-minute windows, not scientific recommendations. Preserve the raw input snapshot, policy, model revision and timestamps in the returned estimate; no record persistence or modification. No confidence interval has been validated. No automatic evidence selection, no inference of ammonia persistence, no integration with Aqua Now, no live UI or sensor claims.
+
+## Acceptance still required
+Independent aquatic-science review, measurement reporting-convention capture, approved synchronization and freshness policy, uncertainty propagation, prospective reference-water comparison with non-harmful sampling, reproducible evaluation of false alarms/misses and validation of any care rules. No deliberate harmful exposure. Production integration requires reviewed gates; no Vercel work.
