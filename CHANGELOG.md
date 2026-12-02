@@ -2,6 +2,11 @@
 
 # Changelog
 
+## Unreleased — experimental ammonia intelligence — 2026-12-02
+
+- Added a freshwater equilibrium model and isolated synthetic preview with explicit mass conventions, selectable pH, temperature and total ammonia, and unavailable-evidence branches.
+- No aquarium records, care rules, validated uncertainty bounds or scientific risk classifications are changed.
+
 ## 0.4.0 — Living-water product foundation
 
 - Replaced the engineering notebook shell with a polished responsive household dashboard.

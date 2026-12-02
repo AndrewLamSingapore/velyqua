@@ -51,6 +51,7 @@ export const velyquaModules = [
     title: 'Freshwater Intelligence',
     purpose: 'Interpret readings through time, tank context and transparent freshwater rules.',
     capabilities: [
+      { id: 'water.ammonia-speciation-preview', title: 'Experimental ammonia intelligence', ownerValue: 'Explores the freshwater equilibrium model with fictional data and explicit unavailable-evidence branches.', status: 'foundation', audience: 'owner', route: 'now', evidence: ['src/domain/ammoniaSpeciation.ts', 'src/product/AmmoniaIntelligencePreview.tsx'] },
       { id: 'water.nitrogen-rules', title: 'Nitrogen-cycle rules', ownerValue: 'Checks ammonia, nitrite and nitrate using recent confirmed readings.', status: 'working', audience: 'owner', route: 'now', evidence: ['OA-FW-URG-001', 'OA-FW-NO3-001'] },
       { id: 'water.custom-parameters', title: 'Custom parameters and units', ownerValue: 'Lets specialist owners track values beyond the standard freshwater set.', status: 'planned', audience: 'owner' },
       { id: 'water.trends', title: 'Temperature trend intelligence', ownerValue: 'Adds calibrated offsets when supplied, robust anomaly and change-point detection, and a bounded 95% forecast interval.', status: 'working', audience: 'owner', route: 'now', evidence: ['src/domain/thermalTwin.ts', 'TankContextPacket.thermalForecast'] },

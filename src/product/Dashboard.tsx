@@ -6,6 +6,7 @@ import { activeBreathingReports, evaluateTank } from '../domain/decisionEngine';
 import { Tank } from '../domain/types';
 import { CreatorConnection } from './CreatorConnection';
 import { PublicProofExperience } from './PublicProofExperience';
+import { AmmoniaIntelligencePreview } from './AmmoniaIntelligencePreview';
 import { SITE_URLS } from '../brand/urls';
 
 type Screen = 'home' | 'live' | 'history' | 'alerts' | 'people' | 'system';
@@ -71,6 +72,7 @@ function Home({ tank, onQuickUpdate, publicAccess, onHistory }: { onHistory: () 
       <Pressable accessibilityRole="button" style={styles.lightButton} onPress={onQuickUpdate}><Text style={styles.lightButtonText}>Record an observation</Text></Pressable>
     </Panel>
     {publicAccess && <PublicProofExperience />}
+    <AmmoniaIntelligencePreview />
     <Text style={styles.sectionTitle}>At a glance</Text>
     <View style={styles.metricGrid}>
       <Metric label="WATER" value={latest ? `${latest.value} ${latest.unit}` : '—'} note={latest ? `${latest.parameter} · ${ageLabel(latest.observedAt)}` : 'No physical readings'} muted={!latest} />
