@@ -31,8 +31,8 @@ describe('VELYQUA decision engine', () => {
     const second = observation('2026-11-02', 'guppy a');
     const tank = { ...safeTank, activities: [first, second] };
     expect(evaluateTank(tank)).toMatchObject({ state: 'needs_attention', showConditionHistory: true });
-    expect(evaluateTank({ ...tank, activities: [first, observation('2026-11-02', 'Guppy B')] }).state).toBe('all_clear');
-    expect(evaluateTank({ ...tank, activities: [first, first] }).state).toBe('all_clear');
+    expect(evaluateTank({ ...tank, activities: [first, observation('2026-11-02', 'Guppy B')] }).title).toBe('Worsening body condition needs review');
+    expect(evaluateTank({ ...tank, activities: [first, first] }).title).toBe('Worsening body condition needs review');
     expect(evaluateTank({ ...tank, activities: [...tank.activities, observation('2026-11-03', 'Guppy A', 'improving')] }).state).toBe('all_clear');
     expect(evaluateTank({ ...tank, readings: [{ ...safeReadings[1], value: 0.37 }] }).reason).toContain('Nitrite');
   });
@@ -59,7 +59,7 @@ describe('VELYQUA decision engine', () => {
     expect(evaluateTank({ ...tank, readings: [] }).showLossHistory).toBe(true);
     expect(evaluateTank({ ...tank, readings: [{ ...safeReadings[1], value: 0.37 }] }).reason).toContain('Nitrite');
     expect(evaluateTank({ ...tank, activities: activities.map(a => ({ ...a, type: 'observation' })) }).state).toBe('all_clear');
-    expect(evaluateTank({ ...tank, activities: activities.map(a => ({ ...a, occurredAt: hoursAgo(24) })) }).state).toBe('all_clear');
+    expect(evaluateTank({ ...tank, activities: activities.map(a => ({ ...a, occurredAt: hoursAgo(24) })) }).title).toBe('Recent livestock loss needs follow-up');
     expect(evaluateTank({ ...tank, activities: activities.map(a => ({ ...a, occurredAt: hoursAgo(800) })) }).state).toBe('all_clear');
   });
 
@@ -93,5 +93,50 @@ describe('VELYQUA decision engine', () => {
 
   it('calculates a transparent water-change estimate', () => {
     expect(previewWaterChange(safeTank, 25)?.estimatedNitrate).toBe(23.8);
+  });
+});
+
+ describe('invalid input must not provide reassurance', () => {
+  it.each([-1, NaN, Infinity, -Infinity])('rejects nonphysical nitrogen value %s', value => {
+    for (const parameter of ['ammonia', 'nitrite', 'nitrate']) {
+      const readings = safeReadings.map(r => r.parameter === parameter ? {...r, value} : r);
+      expect(evaluateTank({...safeTank, readings}).state).toBe('more_information_needed');
+    }
+  });
+  it('rejects unsupported units and future timestamps, preserving independently supported hazards', () => {
+    const invalid: Reading = {...safeReadings[2], unit:'pH'};
+    const readings = [safeReadings[0], safeReadings[1], invalid];
+    expect(evaluateTank({...safeTank, readings}).state).toBe('more_information_needed');
+    expect(evaluateTank({...safeTank, readings:[safeReadings[0], {...safeReadings[1],value:0.37},invalid]}).state).toBe('needs_attention');
+    expect(evaluateTank({...safeTank, readings:[safeReadings[0],safeReadings[1],{...safeReadings[2],observedAt:hoursAgo(-1)}]}).state).toBe('more_information_needed');
+  });
+  it('does not clear an uncertain test with a newer malformed measurement', () => {
+    const activities: Tank['activities']=[{id:'uncertain',type:'uncertain_nitrite',occurredAt:hoursAgo(0.5)}];
+    const readings=[safeReadings[0], {...safeReadings[1],value:-1,observedAt:hoursAgo(0.1)},safeReadings[2]];
+    expect(evaluateTank({...safeTank,activities,readings}).title).toBe('Retest needed');
+  });
+  it('refuses invalid scenario values instead of returning impossible arithmetic', () => {
+    for(const percentage of [-1,101,NaN,Infinity]) expect(previewWaterChange(safeTank,percentage)).toBeNull();
+    for(const sourceWaterNitrate of [-1,NaN,Infinity]) expect(previewWaterChange({...safeTank,sourceWaterNitrate},25)).toBeNull();
+    expect(previewWaterChange({...safeTank,readings:[{...safeReadings[2],unit:'pH'}]},25)).toBeNull();
+    expect(previewWaterChange(safeTank,0)?.estimatedNitrate).toBe(30);
+    expect(previewWaterChange(safeTank,100)?.estimatedNitrate).toBe(5);
+  });
+});
+
+ describe('concern triage without false reassurance', () => {
+  it('does not bridge worsening observations across a stable date',()=>{
+    const observation=(date:string,status:'worsening'|'stable'):Tank['activities'][number]=>({id:date,type:'body_condition',occurredAt:date+'T12:00:00Z',bodyCondition:{subject:'CPD',status,date}});
+    const activities=[observation('2026-11-01','worsening'),observation('2026-11-02','stable'),observation('2026-11-03','worsening')];
+    expect(evaluateTank({...safeTank,activities}).title).toBe('Worsening body condition needs review');
+  });
+  it('keeps missing cases open despite acceptable water tests and closes only the linked case',()=>{
+    const missing:Tank['activities'][number]={id:'missing-a',type:'fish_missing',occurredAt:hoursAgo(2),missingFishName:'Guppy A'};
+    const unrelated:Tank['activities'][number]={id:'found-b',type:'fish_found',relatedRecordId:'missing-b',occurredAt:hoursAgo(1)};
+    expect(evaluateTank({...safeTank,activities:[missing,unrelated]})).toMatchObject({state:'more_information_needed',showMissingHistory:true});
+    expect(evaluateTank({...safeTank,activities:[missing,{...unrelated,relatedRecordId:missing.id,occurredAt:hoursAgo(3)}]}).showMissingHistory).toBe(true);
+    expect(evaluateTank({...safeTank,activities:[missing,{...unrelated,relatedRecordId:missing.id}]}).state).toBe('all_clear');
+    expect(evaluateTank({...safeTank,activities:[missing,{...unrelated,type:'livestock_loss',relatedRecordId:missing.id}]})).toMatchObject({state:'more_information_needed',showLossHistory:true});
+    expect(evaluateTank({...safeTank,activities:[missing],readings:[{...safeReadings[1],value:.37}]}).title).toBe('Confirmed reading needs attention');
   });
 });

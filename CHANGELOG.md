@@ -11,6 +11,12 @@
 - Added a matched-window experimental fusion scoring module with shared periodic access, future-evidence checks, exclusion counts and paired warning lead-time comparison. No measured performance claimed.
 - No aquarium records, care rules, validated uncertainty bounds or scientific risk classifications are changed.
 
+## Unreleased — concern evidence hardening — 2026-12-02
+
+- Reject malformed nitrogen readings and invalid nitrate scenario arithmetic.
+- Keep unresolved missing-fish reports, a recent recorded loss and worsening body condition visible even when chemistry appears acceptable; retain linked keeper outcomes and distinguish missing from confirmed loss.
+- Correct consecutive body-condition trend comparison so intervening stable or improving observations break a worsening streak. No diagnosis, new toxicity threshold, or validated scientific claim is introduced.
+
 ## 0.4.0 — Living-water product foundation
 
 - Replaced the engineering notebook shell with a polished responsive household dashboard.
