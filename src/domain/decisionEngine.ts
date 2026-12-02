@@ -15,6 +15,16 @@ export function activeBreathingReports(tank: Tank) {
   return tank.activities.filter(item => item.type === 'breathing_observation' && item.breathing?.active && !resolved.has(item.id));
 }
 
+
+/** Preserve open cases until a dated, linked keeper outcome closes that specific case. */
+export function activeMissingReports(tank: Tank) {
+  return tank.activities.filter(item => item.type === 'fish_missing' &&
+    Number.isFinite(Date.parse(item.occurredAt)) && ageHours(item.occurredAt) >= 0 &&
+    !tank.activities.some(outcome => (outcome.type === 'fish_found' || outcome.type === 'livestock_loss') &&
+      outcome.relatedRecordId === item.id && Number.isFinite(Date.parse(outcome.occurredAt)) &&
+      ageHours(outcome.occurredAt) >= 0 && Date.parse(outcome.occurredAt) >= Date.parse(item.occurredAt)));
+}
+
 export function evaluateTank(tank: Tank): Recommendation {
   const report = activeBreathingReports(tank)[0];
   if (report?.breathing) {
@@ -86,24 +96,54 @@ function evaluateConfirmedEvidence(tank: Tank): Recommendation {
     });
   }
 
-  // Use the latest update for each subject on each observation date.
-  const trends = new Map<string, { date: string; worsening: boolean }>();
-  for (const activity of [...tank.activities].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))) {
+  // One latest correction per subject/date. A stable or improving intervening
+  // observation breaks a worsening streak; one worsening observation still needs review.
+  const subjects = new Map<string, Map<string, NonNullable<Tank['activities'][number]['bodyCondition']>>>();
+  for (const activity of [...tank.activities].sort((a,b) =>
+    (b.updatedAt ?? b.occurredAt).localeCompare(a.updatedAt ?? a.occurredAt))) {
     const entry = activity.bodyCondition;
-    if (activity.type !== 'body_condition' || !entry?.subject.trim()) continue;
+    if (activity.type !== 'body_condition' || !entry?.subject.trim() ||
+      !Number.isFinite(Date.parse(entry.date)) || ageHours(activity.occurredAt) < 0 || !Number.isFinite(Date.parse(activity.occurredAt))) continue;
     const key = entry.subject.trim().toLowerCase();
-    const newer = trends.get(key);
-    if (newer?.date === entry.date || newer?.worsening === false) continue;
-    if (newer && entry.status === 'worsening') {
-      return result('needs_attention', {
-        title: 'Repeated worsening body condition',
-        reason: `You recorded worsening body condition for ${entry.subject} on ${entry.date} and ${newer.date}.`,
-        action: 'Review the dated observations for this fish or group.',
-        confidence: 'partial', estimatedMinutes: 5, evidence: ['Keeper-recorded body condition'], showConditionHistory: true
-      });
-    }
-    trends.set(key, { date: entry.date, worsening: entry.status === 'worsening' });
+    const dates = subjects.get(key) ?? new Map();
+    if (!dates.has(entry.date)) dates.set(entry.date, entry);
+    subjects.set(key, dates);
   }
+  let singleWorsening: NonNullable<Tank['activities'][number]['bodyCondition']> | undefined;
+  for (const dates of subjects.values()) {
+    const [newer, older] = [...dates.values()].sort((a,b) => b.date.localeCompare(a.date));
+    if (newer?.status !== 'worsening') continue;
+    if (older?.status === 'worsening') return result('needs_attention', {
+      title: 'Repeated worsening body condition',
+      reason: `You recorded worsening body condition for ${newer.subject} on ${older.date} and ${newer.date}.`,
+      action: 'Review the dated observations for this fish or group.',
+      confidence: 'partial', estimatedMinutes: 5,
+      evidence: ['Keeper-recorded body condition'], showConditionHistory: true
+    });
+    singleWorsening ??= newer;
+  }
+  if (singleWorsening) return result('needs_attention', {
+    title: 'Worsening body condition needs review',
+    reason: `You recorded worsening body condition for ${singleWorsening.subject} on ${singleWorsening.date}. Water tests alone cannot resolve this observation.`,
+    action: 'Observe the affected fish at its next feeding and record what you see.',
+    confidence: 'partial', estimatedMinutes: 5,
+    evidence: ['Keeper-recorded body condition', 'Cause not established'], showConditionHistory: true
+  });
+  const missing = activeMissingReports(tank);
+  if (missing.length) return result('more_information_needed', {
+    title: 'Missing fish report needs follow-up',
+    reason: `${missing.length} keeper-recorded missing fish report(s) remain unresolved. Missing does not mean dead.`,
+    action: 'Check the reported fish or group and record the outcome.',
+    confidence: 'limited', estimatedMinutes: 5,
+    evidence: ['Unresolved keeper observation', 'Outcome unknown'], showMissingHistory: true
+  });
+  if (lossDays.size === 1) return result('more_information_needed', {
+    title: 'Recent livestock loss needs follow-up',
+    reason: 'A loss was recorded in the past 30 days. The cause and current condition of the remaining livestock are not established.',
+    action: 'Check the remaining livestock and record their current condition.',
+    confidence: 'limited', estimatedMinutes: 5,
+    evidence: ['Keeper-recorded livestock loss', 'Cause not established'], showLossHistory: true
+  });
 
   if (!ammonia || !nitrite || !nitrate) {
     return result('more_information_needed', {
