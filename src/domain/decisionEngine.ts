@@ -1,4 +1,5 @@
 import { AquaState, Recommendation, Tank, WaterChangePreview, WaterParameter } from './types';
+import { usableNitrogenReading } from './readingValidation';
 
 const latest = (tank: Tank, parameter: WaterParameter) =>
   tank.readings
@@ -27,11 +28,11 @@ export function evaluateTank(tank: Tank): Recommendation {
   const assessment = evaluateConfirmedEvidence(tank);
   const pending = (['nitrite', 'ammonia'] as const).flatMap(parameter => {
     const confirmed = latest(tank, parameter);
-    const cutoff = confirmed ? Date.parse(confirmed.observedAt) : -Infinity;
+    const cutoff = usableNitrogenReading(confirmed) && ageHours(confirmed.observedAt) >= 0 ? Date.parse(confirmed.observedAt) : -Infinity;
     const uncertain = tank.activities.some(activity => activity.type === `uncertain_${parameter}` &&
       activity.sampleSource !== 'tap' && Date.parse(activity.occurredAt) > cutoff);
     if (!uncertain) return [];
-    const detail = confirmed
+    const detail = usableNitrogenReading(confirmed)
       ? `Last confirmed ${parameter}: ${confirmed.value} ${confirmed.unit} · ${new Date(confirmed.observedAt).toLocaleString()}`
       : `No confirmed ${parameter} reading yet.`;
     return [{ parameter, detail }];
@@ -55,7 +56,7 @@ function evaluateConfirmedEvidence(tank: Tank): Recommendation {
   const nitrate = latest(tank, 'nitrate');
   const nitrogen = { ammonia, nitrite, nitrate };
   const fresh = (reading: typeof nitrite) => {
-    const age = reading ? ageHours(reading.observedAt) : NaN;
+    const age = usableNitrogenReading(reading) ? ageHours(reading.observedAt) : NaN;
     return age >= 0 && age <= 168;
   };
   const concern = [ammonia, nitrite].find(reading => reading && reading.value > 0 && fresh(reading));
@@ -116,9 +117,9 @@ function evaluateConfirmedEvidence(tank: Tank): Recommendation {
 
   if (pending.length) {
     return result('more_information_needed', {
-      title: 'Your water picture is out of date',
-      action: 'Run a fresh water test',
-      reason: 'A decision-critical reading needs a current test date.',
+      title: 'Your water picture needs verification',
+      action: `Run fresh tests for ${pending.join(' and ')}`,
+      reason: 'A decision-critical reading is stale, future-dated, malformed or has an unsupported unit.',
       confidence: 'limited', estimatedMinutes: 5,
       evidence: ['Freshness rule OA-FW-001']
     });
@@ -145,7 +146,9 @@ function evaluateConfirmedEvidence(tank: Tank): Recommendation {
 
 export function previewWaterChange(tank: Tank, percentage: number): WaterChangePreview | null {
   const nitrate = latest(tank, 'nitrate');
-  if (!nitrate || tank.sourceWaterNitrate === undefined) return null;
+  if (!usableNitrogenReading(nitrate) || ageHours(nitrate.observedAt) < 0 ||
+      tank.sourceWaterNitrate === undefined || !Number.isFinite(tank.sourceWaterNitrate) || tank.sourceWaterNitrate < 0 ||
+      !Number.isFinite(percentage) || percentage < 0 || percentage > 100) return null;
   const fraction = percentage / 100;
   return {
     percentage,

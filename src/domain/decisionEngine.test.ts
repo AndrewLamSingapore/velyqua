@@ -95,3 +95,31 @@ describe('VELYQUA decision engine', () => {
     expect(previewWaterChange(safeTank, 25)?.estimatedNitrate).toBe(23.8);
   });
 });
+
+ describe('invalid input must not provide reassurance', () => {
+  it.each([-1, NaN, Infinity, -Infinity])('rejects nonphysical nitrogen value %s', value => {
+    for (const parameter of ['ammonia', 'nitrite', 'nitrate']) {
+      const readings = safeReadings.map(r => r.parameter === parameter ? {...r, value} : r);
+      expect(evaluateTank({...safeTank, readings}).state).toBe('more_information_needed');
+    }
+  });
+  it('rejects unsupported units and future timestamps, preserving independently supported hazards', () => {
+    const invalid: Reading = {...safeReadings[2], unit:'pH'};
+    const readings = [safeReadings[0], safeReadings[1], invalid];
+    expect(evaluateTank({...safeTank, readings}).state).toBe('more_information_needed');
+    expect(evaluateTank({...safeTank, readings:[safeReadings[0], {...safeReadings[1],value:0.37},invalid]}).state).toBe('needs_attention');
+    expect(evaluateTank({...safeTank, readings:[safeReadings[0],safeReadings[1],{...safeReadings[2],observedAt:hoursAgo(-1)}]}).state).toBe('more_information_needed');
+  });
+  it('does not clear an uncertain test with a newer malformed measurement', () => {
+    const activities: Tank['activities']=[{id:'uncertain',type:'uncertain_nitrite',occurredAt:hoursAgo(0.5)}];
+    const readings=[safeReadings[0], {...safeReadings[1],value:-1,observedAt:hoursAgo(0.1)},safeReadings[2]];
+    expect(evaluateTank({...safeTank,activities,readings}).title).toBe('Retest needed');
+  });
+  it('refuses invalid scenario values instead of returning impossible arithmetic', () => {
+    for(const percentage of [-1,101,NaN,Infinity]) expect(previewWaterChange(safeTank,percentage)).toBeNull();
+    for(const sourceWaterNitrate of [-1,NaN,Infinity]) expect(previewWaterChange({...safeTank,sourceWaterNitrate},25)).toBeNull();
+    expect(previewWaterChange({...safeTank,readings:[{...safeReadings[2],unit:'pH'}]},25)).toBeNull();
+    expect(previewWaterChange(safeTank,0)?.estimatedNitrate).toBe(30);
+    expect(previewWaterChange(safeTank,100)?.estimatedNitrate).toBe(5);
+  });
+});
