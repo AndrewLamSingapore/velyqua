@@ -115,8 +115,9 @@ export async function syncPrimeOwnerBridge(
 }
 
 export function primeBridgeConfigured(value: string | undefined): value is string {
-  return process.env.EXPO_PUBLIC_VELYQUA_LEGACY_PRIME_BRIDGE_ENABLED === '1'
-    && Boolean(value?.trim());
+  // Retired owner experiment ingestion must not be reactivated by stale build flags.
+  void value;
+  return false;
 }
 
 export type { PrimeExperimentSpec };

@@ -1,4 +1,5 @@
 import type { Reading, SampleSource } from './types';
+import { usableNitrogenReading } from './readingValidation';
 
 export function nitrateComparison(readings: Reading[]) {
   const samples: Partial<Record<SampleSource, Reading>> = {};
@@ -11,7 +12,9 @@ export function nitrateComparison(readings: Reading[]) {
   const { tank, tap } = samples;
   let summary = '';
   if (tank && tap) {
-    if (tank.unit !== tap.unit) {
+    if (!usableNitrogenReading(tank) || !usableNitrogenReading(tap)) {
+      summary = 'Verify the nitrate values and units before comparing these measurements.';
+    } else if (tank.unit !== tap.unit) {
       summary = 'Use matching units to compare these measurements.';
     } else {
       const difference = tank.value - tap.value;

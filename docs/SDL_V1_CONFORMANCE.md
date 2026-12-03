@@ -2,11 +2,11 @@
 
 # Shared Design Language v1 — VELYQUA Cloud Conformance
 
-This repository implements Shared Design Language v1 independently. It has no runtime dependency on Personal JARVIS, The Portal, or the Game Platform.
+This repository implements Shared Design Language v1 independently. It has no runtime dependency on ORQEVIA (the successor to retired JARVIS), The Portal, or Living Worlds.
 
 ## Commercial boundary
 
-VELYQUA Cloud owns its code, deployment, secrets, tenant data, audit records, policy/trust state, device identities, and operational telemetry. Personal JARVIS must never be required for VELYQUA Cloud to build, deploy, operate, upgrade, or transfer.
+VELYQUA Cloud owns its code, deployment, secrets, tenant data, audit records, policy/trust state, device identities, and operational telemetry. Neither retired JARVIS nor its ORQEVIA successor is required for VELYQUA Cloud to build, deploy, operate, upgrade, or transfer.
 
 ## Stable Spine contract
 

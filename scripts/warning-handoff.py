@@ -79,7 +79,8 @@ def verify_missing_fish(browser, url):
         page.get_by_label("Fish identifier", exact=True).fill(name)
         page.get_by_text("Save update", exact=True).click()
         expect(page.get_by_text("Quick Update", exact=True)).to_be_hidden()
-        page.get_by_role("tab", name="History").click()
+        expect(page.get_by_text("Missing fish report needs follow-up", exact=True).first).to_be_visible()
+        page.get_by_role("button", name="Review missing fish reports").click()
         page.get_by_role("button", name=f"{outcome} for {name}").click()
         expect(page.get_by_text(f"{name} · {note}", exact=False)).to_be_visible()
         page.close()
@@ -233,6 +234,81 @@ def verify_nitrate_comparison(browser, url):
     context.close()
 
 
+def verify_public_walkthrough(browser, url):
+    """Exercise the public synthetic scenario at mobile and desktop widths."""
+    for width in (390, 1280):
+        context = browser.new_context(viewport={"width": width, "height": 844})
+        page = context.new_page()
+        page.goto(url)
+        observe = page.get_by_role("button", name="1 · Observe", exact=True)
+        compare = page.get_by_role("button", name="2 · Compare", exact=True)
+        expect(observe).to_be_visible()
+        expect(page.get_by_text("SCENARIO 1 OF 4 · SIMULATED", exact=True)).to_be_visible()
+        previous = page.get_by_role("button", name="Previous", exact=True)
+        expect(previous).to_be_disabled()
+        compare.focus()
+        compare.press("Enter")
+        expect(page.get_by_role("heading", name="Look for a change, not a diagnosis")).to_be_visible()
+        missing = page.get_by_role("button", name="Measurement unavailable", exact=True)
+        missing.click()
+        expect(page.get_by_role("heading", name="A missing measurement changes the question")).to_be_visible()
+        expect(page.get_by_text("Unavailable", exact=True)).to_be_visible()
+        next_button = page.get_by_role("button", name="Continue →", exact=True)
+        for control in (previous, next_button, missing):
+            box = control.bounding_box()
+            assert box is not None and box["height"] >= 43.5, f"Touch target below 44px at {width}px"
+            assert box["x"] >= -1 and box["x"] + box["width"] <= width + 1, f"Control overflows {width}px viewport"
+        next_button.click()
+        expect(page.get_by_text("SCENARIO 3 OF 4 · SIMULATED", exact=True)).to_be_visible()
+        next_button.click()
+        expect(page.get_by_text("No outcome inferred", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Replay journey ↺", exact=True).click()
+        expect(page.get_by_text("SCENARIO 1 OF 4 · SIMULATED", exact=True)).to_be_visible()
+        compare.click()
+        expect(page.get_by_role("heading", name="Look for a change, not a diagnosis")).to_be_visible()
+        expect(page.get_by_text("6.7 mg/L", exact=True)).to_be_visible()
+        context.close()
+
+
+def verify_ammonia_experiment(browser, url):
+    for width in (390, 768, 1280):
+        context = browser.new_context(viewport={"width": width, "height": 844})
+        page = context.new_page()
+        page.goto(url)
+        before = page.get_by_text("MORE INFORMATION", exact=True).first
+        expect(before).to_be_visible()
+        open_button = page.get_by_role("button", name="Explore ammonia experiment", exact=True)
+        open_button.focus()
+        open_button.press("Enter")
+        expect(page.get_by_text("5.75%", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Narrow example bounds", exact=True).click()
+        expect(page.get_by_text("Conditional sensitivity range", exact=True)).to_be_visible()
+        narrow = page.get_by_text("Molecular NH₃ range:", exact=False).inner_text()
+        page.get_by_role("button", name="Wide example bounds", exact=True).click()
+        expect(page.get_by_text("Molecular NH₃ range:", exact=False)).not_to_have_text(narrow)
+        page.get_by_role("button", name="pH 9", exact=True).click()
+        expect(page.get_by_text("5.75%", exact=True)).to_have_count(0)
+        for choice in ("Temperature unavailable", "Measurements misaligned", "Reporting convention unknown"):
+            control = page.get_by_role("button", name=choice, exact=True)
+            control.click()
+            expect(page.get_by_role("heading", name="Estimate unavailable", exact=True)).to_be_visible()
+            expect(page.get_by_text("Estimated molecular NH₃:", exact=False)).to_have_count(0)
+            expect(page.get_by_text("Conditional sensitivity range", exact=True)).to_have_count(0)
+            box = control.bounding_box()
+            assert box is not None and box["height"] >= 43.5
+            assert box["x"] >= -1 and box["x"] + box["width"] <= width + 1
+        page.get_by_role("button", name="Reset ammonia experiment", exact=True).click()
+        expect(page.get_by_text("5.75%", exact=True)).to_be_visible()
+        expect(before).to_be_visible()
+        expect(page.get_by_text("Conditional sensitivity range", exact=True)).to_have_count(0)
+        page.get_by_role("tab", name="History").click()
+        expect(page.get_by_text("No water history yet", exact=True)).to_be_visible()
+        page.reload()
+        expect(page.get_by_role("button", name="Explore ammonia experiment", exact=True)).to_be_visible()
+        expect(page.get_by_text("5.75%", exact=True)).to_have_count(0)
+        context.close()
+
+
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         with playwright.chromium.launch() as browser:
@@ -242,3 +318,5 @@ if __name__ == "__main__":
             verify_breathing(browser, sys.argv[1])
             verify_ammonia_retest(browser, sys.argv[1])
             verify_nitrate_comparison(browser, sys.argv[1])
+            verify_public_walkthrough(browser, sys.argv[1])
+            verify_ammonia_experiment(browser, sys.argv[1])

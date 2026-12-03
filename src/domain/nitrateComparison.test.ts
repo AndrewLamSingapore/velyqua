@@ -14,3 +14,8 @@ it('selects the latest dated nitrate per explicit source and excludes unlabeled 
   });
   expect(nitrateComparison([tap]).summary).toBe('');
 });
+
+it('does not compare malformed nitrate values even when units match',()=>{
+ const base:Reading={id:'tank',parameter:'nitrate',value:10,unit:'mg/L',observedAt:'2026-11-26T10:00:00Z',method:'manual entry',sampleSource:'tank'};
+ for(const value of [-1,NaN,Infinity]) expect(nitrateComparison([base,{...base,id:'tap',sampleSource:'tap',value}]).summary).toMatch(/Verify/);
+});
