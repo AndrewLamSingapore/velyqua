@@ -13,6 +13,18 @@
 
 > **Reconstruction provenance:** `main` contains the clean-room 0.6 capability reconstruction created from `main@8ed08da`. It is not a recovery of the unavailable historical checkpoint `9c224ec`, and it does not close any external release gate. See [`RECONSTRUCTION_NOTICE.md`](RECONSTRUCTION_NOTICE.md).
 
+## How it works — public engine and evidence
+
+**Manual-first aquarium intelligence — local records, explainable care rules, sync and water-change estimates; sensing and AI research.**
+
+**Decision/data flow:** Manual observations → validation and freshness checks → care-state rules and estimates → local record and outbox → optional authenticated sync → keeper review.
+
+**Inspect the implementation:** [Domain logic](src/domain), [storage](src/storage), [sync](src/sync), [capability registry](src/os), [architecture decisions](docs/ARCHITECTURE_DECISIONS.md), [setup](SETUP_SIMPLE.md).
+
+**Reproduce and understand the limits:** Follow the owning setup and test commands using disposable records. Missing or stale measurements lower confidence. Freshwater only; no disease diagnosis or validated physical sensing. Guest web records are device-local by default.
+
+[Public CI history](https://github.com/AndrewLamSingapore/velyqua/actions). Source, automated checks, live deployment and independently verified outcomes are separate. Public logic is inspectable; private records, credentials and runtime contents remain protected. AI-assisted development is not a claim of unaided authorship.
+
 ## Intelligence for Living Water
 
 Software-first, hardware-agnostic water intelligence, beginning with aquariums. Manual tests, sensors, APIs and human observations feed a common observation model. The ESP32 is an R&D reference node, not a required proprietary device.
@@ -270,3 +282,13 @@ campaign (batch 2026-10-22, zero retries, under the US$0.03 cap):
 [Shared Authority cinematic design standard](https://github.com/AndrewLamSingapore/authority-engine/blob/main/docs/CINEMATIC-STANDARD.md) · [Cinematic showcase source](https://github.com/AndrewLamSingapore/authority-engine/blob/main/src/pages/CinematicShowcase.jsx).
 
 The aquarium application remains task-first: water tests, observations, care history and the labelled educational walkthrough. The [marketing website](https://velyqua-website.vercel.app/) owns cinematic storytelling. Use prepared educational illustrations with clear labels, never as a substitute for observed water or animal data. Keep mobile controls, readable measurements and record persistence ahead of visual effects.
+
+<!-- portfolio-cinematic-alignment-20261202 -->
+## The wider journey — from experience to possibility
+
+Living-water observations and care records; pilot research is distinct from validated outcomes. This is one chapter in Andrew Lam's wider work connecting operations experience, applied AI, scientific curiosity and ongoing cloud engineering learning.
+
+[Follow the cinematic journey](https://authority-engine-app.vercel.app/cinematic) · [Inspect operating evidence](https://authority-engine-app.vercel.app/evidence) · [Explore the complete GitHub portfolio](https://github.com/AndrewLamSingapore) · [Connect on LinkedIn](https://www.linkedin.com/in/lam-teck-sing-andrew-79886719/)
+
+Sky Tablet's Project Genesis and Authority Engine's updated cinematic journey have been merged in source; deployment and independent acceptance remain separate. Each product retains ownership of its source, data, runtime and release gates. No new private integration, commercial availability or verified outcome is implied by this narrative alignment.
+<!-- /portfolio-cinematic-alignment-20261202 -->
