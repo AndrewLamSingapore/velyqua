@@ -140,3 +140,32 @@ describe('VELYQUA decision engine', () => {
     expect(evaluateTank({...safeTank,activities:[missing],readings:[{...safeReadings[1],value:.37}]}).title).toBe('Confirmed reading needs attention');
   });
 });
+
+
+describe('simultaneous measurement evidence', () => {
+  it('does not hide a positive nitrite measurement when equally dated results disagree', () => {
+    const positive = { ...safeReadings[1], id: 'positive-tie', value: 0.37 };
+    for (const pair of [[safeReadings[1], positive], [positive, safeReadings[1]]]) {
+      const recommendation = evaluateTank({ ...safeTank, readings: [safeReadings[0], ...pair, safeReadings[2]] });
+      expect(recommendation.state).toBe('needs_attention');
+      expect(recommendation.reason).toContain('Nitrite');
+      expect(recommendation.action).toContain('disagree');
+    }
+  });
+
+  it('requires verification of contradictory nitrate tests in either order', () => {
+    const conflicting = { ...safeReadings[2], id: 'nitrate-tie', value: 60 };
+    for (const pair of [[safeReadings[2], conflicting], [conflicting, safeReadings[2]]]) {
+      expect(evaluateTank({ ...safeTank, readings: [...safeReadings.slice(0, 2), ...pair] })).toMatchObject({
+        state: 'more_information_needed', title: 'Conflicting water tests need verification'
+      });
+    }
+  });
+
+  it('does not create conflicts from identical results, tap water, or superseded timestamps', () => {
+    const duplicate = { ...safeReadings[2], id: 'duplicate' };
+    const tap = { ...safeReadings[2], id: 'tap-tie', value: 60, sampleSource: 'tap' as const };
+    const older = { ...safeReadings[2], id: 'older', value: 60, observedAt: hoursAgo(2) };
+    expect(evaluateTank({ ...safeTank, readings: [...safeReadings, duplicate, tap, older] }).state).toBe('all_clear');
+  });
+});
