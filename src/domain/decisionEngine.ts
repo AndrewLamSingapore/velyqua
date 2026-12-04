@@ -69,14 +69,26 @@ function evaluateConfirmedEvidence(tank: Tank): Recommendation {
     const age = usableNitrogenReading(reading) ? ageHours(reading.observedAt) : NaN;
     return age >= 0 && age <= 168;
   };
-  const concern = [ammonia, nitrite].find(reading => reading && reading.value > 0 && fresh(reading));
+  // Simultaneous confirmed measurements can disagree. Never let array order
+  // hide a supported positive ammonia/nitrite result or grant reassurance.
+  const simultaneous = (reading: typeof nitrite) => {
+    if (!usableNitrogenReading(reading) || !fresh(reading)) return [];
+    const instant = Date.parse(reading.observedAt);
+    return tank.readings.filter(candidate =>
+      candidate.parameter === reading.parameter && candidate.sampleSource !== 'tap' &&
+      usableNitrogenReading(candidate) && Date.parse(candidate.observedAt) === instant);
+  };
+  const groups = [ammonia, nitrite, nitrate].map(simultaneous);
+  const conflicts = groups.filter(group => new Set(group.map(reading => reading.value)).size > 1);
+  const concern = [...(groups[0] ?? []), ...(groups[1] ?? [])].find(reading => reading.value > 0);
   const pending = Object.entries(nitrogen).filter(([, reading]) => !fresh(reading)).map(([name]) => name);
 
   if (concern) {
     return result('needs_attention', {
       title: 'Confirmed reading needs attention',
       action: 'Verify the result now and prepare a conservative partial water change.' +
-        (pending.length ? ` Follow up with fresh tests for ${pending.join(' and ')}.` : ''),
+        (pending.length ? ` Follow up with fresh tests for ${pending.join(' and ')}.` : '') +
+        (conflicts.length ? ' Simultaneous confirmed results disagree; repeat the conflicting tests.' : ''),
       reason: `${concern.parameter === 'ammonia' ? 'Ammonia' : 'Nitrite'} is above zero in a confirmed recent test.`,
       confidence: 'strong', estimatedMinutes: 10,
       evidence: ['Fresh confirmed owner reading', 'Rule OA-FW-URG-001']
@@ -162,6 +174,17 @@ function evaluateConfirmedEvidence(tank: Tank): Recommendation {
       reason: 'A decision-critical reading is stale, future-dated, malformed or has an unsupported unit.',
       confidence: 'limited', estimatedMinutes: 5,
       evidence: ['Freshness rule OA-FW-001']
+    });
+  }
+
+  if (conflicts.length) {
+    const parameters = conflicts.map(group => group[0]?.parameter).filter(Boolean).join(' and ');
+    return result('more_information_needed', {
+      title: 'Conflicting water tests need verification',
+      reason: `Confirmed tank readings for ${parameters} disagree at the same recorded time.`,
+      action: 'Repeat the conflicting tests and record the confirmed results.',
+      confidence: 'limited', estimatedMinutes: 5,
+      evidence: ['Simultaneous confirmed readings disagree', 'No reassuring inference from conflicting measurements']
     });
   }
 
