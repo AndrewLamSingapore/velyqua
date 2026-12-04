@@ -57,3 +57,33 @@ describe('thermal twin v0', () => {
     expect(result.currentC).toBeCloseTo(25.4);
   });
 });
+
+describe('thermal forecast evidence boundaries', () => {
+  const readings = () => [reading(1, 25), reading(2, 25.2), reading(3, 25.4)];
+  it('abstains for invalid time windows and horizons', () => {
+    for (const bad of [NaN, Infinity, -1, 0]) {
+      expect(forecastTemperature(readings(), bad, 6)).toBeNull();
+      expect(forecastTemperature(readings(), 2, bad)).toBeNull();
+    }
+  });
+  it('abstains for duplicate observation timestamps', () => {
+    expect(forecastTemperature([reading(1, 25), reading(1, 26), reading(2, 25)])).toBeNull();
+  });
+  it('does not use tap-water temperatures in tank forecasts', () => {
+    expect(forecastTemperature([...readings(), {...reading(4, 50), sampleSource: 'tap'}])!.currentC).toBe(25.4);
+  });
+  it('abstains for invalid units, values and dates', () => {
+    for (const bad of [{unit: 'ppm' as const}, {value: NaN}, {observedAt: 'invalid'}]) {
+      expect(forecastTemperature([...readings(), {...reading(4, 26), ...bad}])).toBeNull();
+    }
+  });
+  it('abstains for invalid calibration instead of producing nonfinite or misleading estimates', () => {
+    for (const bad of [{offset: NaN}, {uncertainty: -1}, {uncertainty: Infinity}]) {
+      const calibration = {calibratedAt: '2026-08-29T00:00:00Z', reference: 'synthetic', offset: 0, uncertainty: 0.1, ...bad};
+      expect(forecastTemperature([...readings(), {...reading(4, 26), calibration}])).toBeNull();
+    }
+  });
+  it('abstains when arithmetic overflows', () => {
+    expect(forecastTemperature([reading(1, 1e308), reading(2, 1e308), reading(3, 1e308)])).toBeNull();
+  });
+});
