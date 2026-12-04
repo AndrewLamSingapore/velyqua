@@ -59,6 +59,10 @@ Visitors can move through a fictional keeper scenario, examine illustrative diss
 
 ---
 
+## Local synthetic decision laboratory
+
+The public walkthrough includes a separate synthetic freshwater decision lab. Choose complete, missing, stale or elevated fictional readings and vary hypothetical replacement-water nitrate and water-change percentage. The lab calls the owning `evaluateTank` and `previewWaterChange` functions directly, with no model, external API or owner record access. The calculation is not a safety assessment or a recommendation to change water. No fictional values are stored. Reproduce with `npx vitest run src/product/syntheticAquarium.test.ts`; the normal test suite includes this regression. Source and production browser acceptance remain separate.
+
 ## Animal–environment intelligence · research direction
 
 **Observe subtle change. Understand the environment. Support better care decisions.**
