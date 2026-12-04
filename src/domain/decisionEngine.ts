@@ -1,10 +1,25 @@
-import { AquaState, Recommendation, Tank, WaterChangePreview, WaterParameter } from './types';
+import { AquaState, Reading, Recommendation, Tank, WaterChangePreview, WaterParameter } from './types';
 import { usableNitrogenReading } from './readingValidation';
 
 const latest = (tank: Tank, parameter: WaterParameter) =>
   tank.readings
     .filter((reading) => reading.parameter === parameter && reading.sampleSource !== 'tap')
     .sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
+
+// Include malformed values at the selected instant as evidence requiring
+// verification; a valid sibling may still establish an attention signal.
+function latestGroup(tank: Tank, reading: Reading | undefined): Reading[] {
+  if (!reading) return [];
+  const instant = Date.parse(reading.observedAt);
+  if (!Number.isFinite(instant)) return [reading];
+  return tank.readings.filter(candidate => candidate.parameter === reading.parameter &&
+    candidate.sampleSource !== 'tap' && Date.parse(candidate.observedAt) === instant);
+}
+
+function coherentGroup(group: Reading[]): boolean {
+  return group.length > 0 && group.every(usableNitrogenReading) &&
+    new Set(group.map(reading => reading.value)).size === 1;
+}
 
 const ageHours = (iso: string) => (Date.now() - Date.parse(iso)) / 3_600_000;
 
@@ -38,7 +53,7 @@ export function evaluateTank(tank: Tank): Recommendation {
   const assessment = evaluateConfirmedEvidence(tank);
   const pending = (['nitrite', 'ammonia'] as const).flatMap(parameter => {
     const confirmed = latest(tank, parameter);
-    const cutoff = usableNitrogenReading(confirmed) && ageHours(confirmed.observedAt) >= 0 ? Date.parse(confirmed.observedAt) : -Infinity;
+    const cutoff = usableNitrogenReading(confirmed) && coherentGroup(latestGroup(tank, confirmed)) && ageHours(confirmed.observedAt) >= 0 ? Date.parse(confirmed.observedAt) : -Infinity;
     const uncertain = tank.activities.some(activity => activity.type === `uncertain_${parameter}` &&
       activity.sampleSource !== 'tap' && Date.parse(activity.occurredAt) > cutoff);
     if (!uncertain) return [];
@@ -72,16 +87,13 @@ function evaluateConfirmedEvidence(tank: Tank): Recommendation {
   // Simultaneous confirmed measurements can disagree. Never let array order
   // hide a supported positive ammonia/nitrite result or grant reassurance.
   const simultaneous = (reading: typeof nitrite) => {
-    if (!usableNitrogenReading(reading) || !fresh(reading)) return [];
-    const instant = Date.parse(reading.observedAt);
-    return tank.readings.filter(candidate =>
-      candidate.parameter === reading.parameter && candidate.sampleSource !== 'tap' &&
-      usableNitrogenReading(candidate) && Date.parse(candidate.observedAt) === instant);
+    return latestGroup(tank, reading).filter(candidate => usableNitrogenReading(candidate) && fresh(candidate));
   };
   const groups = [ammonia, nitrite, nitrate].map(simultaneous);
   const conflicts = groups.filter(group => new Set(group.map(reading => reading.value)).size > 1);
   const concern = [...(groups[0] ?? []), ...(groups[1] ?? [])].find(reading => reading.value > 0);
-  const pending = Object.entries(nitrogen).filter(([, reading]) => !fresh(reading)).map(([name]) => name);
+  const pending = Object.entries(nitrogen).filter(([, reading]) => !fresh(reading) ||
+    latestGroup(tank, reading).some(candidate => !usableNitrogenReading(candidate))).map(([name]) => name);
 
   if (concern) {
     return result('needs_attention', {
@@ -209,7 +221,7 @@ function evaluateConfirmedEvidence(tank: Tank): Recommendation {
 
 export function previewWaterChange(tank: Tank, percentage: number): WaterChangePreview | null {
   const nitrate = latest(tank, 'nitrate');
-  if (!usableNitrogenReading(nitrate) || ageHours(nitrate.observedAt) < 0 ||
+  if (!usableNitrogenReading(nitrate) || !coherentGroup(latestGroup(tank, nitrate)) || ageHours(nitrate.observedAt) < 0 ||
       tank.sourceWaterNitrate === undefined || !Number.isFinite(tank.sourceWaterNitrate) || tank.sourceWaterNitrate < 0 ||
       !Number.isFinite(percentage) || percentage < 0 || percentage > 100) return null;
   const fraction = percentage / 100;
