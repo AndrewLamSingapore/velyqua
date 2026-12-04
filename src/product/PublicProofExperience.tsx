@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SITE_URLS } from '../brand/urls';
+import { SyntheticAquariumLab } from './SyntheticAquariumLab';
 
 import { publicProofSteps as steps, publicProofStep } from './publicProofScenario';
 
@@ -49,6 +50,7 @@ export function PublicProofExperience() {
         <Pressable accessibilityRole="button" onPress={advance} style={styles.next}><Text style={styles.nextText}>{step === steps.length - 1 ? 'Replay journey ↺' : 'Continue →'}</Text></Pressable>
       </View>
     </View>
+    <SyntheticAquariumLab />
     <View style={styles.boundary}><Text style={styles.boundaryTitle}>What is available today?</Text><Text style={styles.boundaryBody}>VELYQUA supports aquarium records, manual water tests, observations and care history. Camera-based behaviour analysis, individual-animal inference and automated intervention are not shipped capabilities. This walkthrough is educational and never writes fictional values into your aquarium records. The figures are not live telemetry, species-specific safety thresholds, diagnoses or proof of improved welfare.</Text><Pressable accessibilityRole="link" style={styles.linkTarget} onPress={() => Linking.openURL('https://github.com/AndrewLamSingapore/velyqua/blob/main/docs/ANIMAL_ENVIRONMENT_INTELLIGENCE.md')}><Text style={styles.link}>Explore the evidence-gated research roadmap ↗</Text></Pressable><Pressable accessibilityRole="link" style={styles.linkTarget} onPress={() => Linking.openURL(SITE_URLS.marketing)}><Text style={styles.link}>VELYQUA home ↗</Text></Pressable></View>
   </View>;
 }
