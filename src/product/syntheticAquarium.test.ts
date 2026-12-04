@@ -22,7 +22,9 @@ describe('isolated synthetic aquarium lab', () => {
       expect(() => syntheticAquarium('baseline',25,value)).toThrow();
     }
     const first = syntheticAquarium('baseline',25,5);
-    first.readings[0].value = 999;
-    expect(syntheticAquarium('baseline',25,5).readings[0].value).toBe(0);
+    const reading = first.readings[0];
+    if (!reading) throw new Error('Missing synthetic ammonia fixture');
+    reading.value = 999;
+    expect(syntheticAquarium('baseline',25,5).readings[0]?.value).toBe(0);
   });
 });
