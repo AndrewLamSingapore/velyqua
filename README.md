@@ -306,3 +306,14 @@ Sky Tablet's Project Genesis and Authority Engine's updated cinematic journey ha
 ## 维澜中文决策实验 · Chinese synthetic aquarium lab
 
 The existing local teaching lab offers Chinese/English controls, readings, decision explanations and limitations. Reviewed translations are bound to actual rule outputs; changed reasons retain the original text pending review. No thresholds, real tank data, device control, AI calls or care policy are changed. Full product localization and manual device acceptance are separate.
+
+## Portable synthetic decision laboratory / 独立 Python 水族教学实验
+
+```sh
+python -I -S scripts/portable-aquarium.py --scenario baseline --percentage 25 --source-nitrate 5
+npm test
+```
+
+Python 3.10+ standard library only. The portable tool accepts the same five fictional scenarios as the browser laboratory: baseline, missing nitrite, stale nitrite, positive nitrite and elevated nitrate. The regression compares the complete recommendation object and nitrate mixing preview against the owning TypeScript implementation across all five scenarios and seven parameter pairs. Only the synthetic rule projection is reproduced, not the complete decision engine for real tank records. The application rejects unknown scenarios and unbounded values. It accepts no real animal records, sensor measurements, hardware commands or credentials, and does not store inputs. The arithmetic preview is not a biological forecast or an instruction to change water in an actual tank. Node is needed only for the parity tests, not Python execution. Actual runtime and device acceptance remain separate.
+
+中文：仅支持五种虚构教学情景，独立计算硝酸盐混合估计并复现原实验规则输出。不联网、不调用模型、不控制设备、不适用于真实鱼缸。完整照护规则仍由原应用负责。
