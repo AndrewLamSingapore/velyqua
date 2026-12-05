@@ -1,3 +1,4 @@
+import { syntheticReasonChinese } from './syntheticAquariumChinese';
 import { describe, expect, it, vi } from 'vitest';
 import { syntheticAquarium } from './syntheticAquarium';
 
@@ -27,4 +28,13 @@ describe('isolated synthetic aquarium lab', () => {
     reading.value = 999;
     expect(syntheticAquarium('baseline',25,5).readings[0]?.value).toBe(0);
   });
+});
+
+
+it('Chinese teaching explanations stay bound to actual rule output', () => {
+  for (const scenario of ['baseline','missing','stale','nitrite','nitrate'] as const) {
+    const actual = syntheticAquarium(scenario, 25, 5);
+    expect(syntheticReasonChinese(scenario, actual.recommendation.reason)).not.toContain('中文解释待复核');
+    expect(syntheticReasonChinese(scenario, 'changed rule')).toContain('中文解释待复核');
+  }
 });

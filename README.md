@@ -302,3 +302,7 @@ Living-water observations and care records; pilot research is distinct from vali
 
 Sky Tablet's Project Genesis and Authority Engine's updated cinematic journey have been merged in source; deployment and independent acceptance remain separate. Each product retains ownership of its source, data, runtime and release gates. No new private integration, commercial availability or verified outcome is implied by this narrative alignment.
 <!-- /portfolio-cinematic-alignment-20261202 -->
+
+## 维澜中文决策实验 · Chinese synthetic aquarium lab
+
+The existing local teaching lab offers Chinese/English controls, readings, decision explanations and limitations. Reviewed translations are bound to actual rule outputs; changed reasons retain the original text pending review. No thresholds, real tank data, device control, AI calls or care policy are changed. Full product localization and manual device acceptance are separate.
