@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { syntheticAquarium, syntheticScenarios } from './syntheticAquarium';
 
-const script = fileURLToPath(new URL('../../scripts/portable-aquarium.py', import.meta.url));
+const script = resolve(process.cwd(), 'scripts/portable-aquarium.py');
 function run(scenario: string, percentage: number, nitrate: number) {
   return spawnSync(process.env.PYTHON || 'python3', [
     '-I', '-S', script, '--scenario', scenario, '--percentage', String(percentage),
