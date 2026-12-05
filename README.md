@@ -59,6 +59,10 @@ Visitors can move through a fictional keeper scenario, examine illustrative diss
 
 ---
 
+## Local synthetic decision laboratory
+
+The public walkthrough includes a separate synthetic freshwater decision lab. Choose complete, missing, stale or elevated fictional readings and vary hypothetical replacement-water nitrate and water-change percentage. The lab calls the owning `evaluateTank` and `previewWaterChange` functions directly, with no model, external API or owner record access. The calculation is not a safety assessment or a recommendation to change water. No fictional values are stored. Reproduce with `npx vitest run src/product/syntheticAquarium.test.ts`; the normal test suite includes this regression. Source and production browser acceptance remain separate.
+
 ## Animal–environment intelligence · research direction
 
 **Observe subtle change. Understand the environment. Support better care decisions.**
@@ -298,3 +302,18 @@ Living-water observations and care records; pilot research is distinct from vali
 
 Sky Tablet's Project Genesis and Authority Engine's updated cinematic journey have been merged in source; deployment and independent acceptance remain separate. Each product retains ownership of its source, data, runtime and release gates. No new private integration, commercial availability or verified outcome is implied by this narrative alignment.
 <!-- /portfolio-cinematic-alignment-20261202 -->
+
+## 维澜中文决策实验 · Chinese synthetic aquarium lab
+
+The existing local teaching lab offers Chinese/English controls, readings, decision explanations and limitations. Reviewed translations are bound to actual rule outputs; changed reasons retain the original text pending review. No thresholds, real tank data, device control, AI calls or care policy are changed. Full product localization and manual device acceptance are separate.
+
+## Portable synthetic decision laboratory / 独立 Python 水族教学实验
+
+```sh
+python -I -S scripts/portable-aquarium.py --scenario baseline --percentage 25 --source-nitrate 5
+npm test
+```
+
+Python 3.10+ standard library only. The portable tool accepts the same five fictional scenarios as the browser laboratory: baseline, missing nitrite, stale nitrite, positive nitrite and elevated nitrate. The regression compares the complete recommendation object and nitrate mixing preview against the owning TypeScript implementation across all five scenarios and seven parameter pairs. Only the synthetic rule projection is reproduced, not the complete decision engine for real tank records. The application rejects unknown scenarios and unbounded values. It accepts no real animal records, sensor measurements, hardware commands or credentials, and does not store inputs. The arithmetic preview is not a biological forecast or an instruction to change water in an actual tank. Node is needed only for the parity tests, not Python execution. Actual runtime and device acceptance remain separate.
+
+中文：仅支持五种虚构教学情景，独立计算硝酸盐混合估计并复现原实验规则输出。不联网、不调用模型、不控制设备、不适用于真实鱼缸。完整照护规则仍由原应用负责。
