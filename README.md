@@ -10,6 +10,7 @@
 
 > **洞察微澜，守护水境。**
 > *Detect subtle change. Safeguard the water environment.*
+> 简体中文：[README.zh-CN.md](README.zh-CN.md)
 
 > **Reconstruction provenance:** `main` contains the clean-room 0.6 capability reconstruction created from `main@8ed08da`. It is not a recovery of the unavailable historical checkpoint `9c224ec`, and it does not close any external release gate. See [`RECONSTRUCTION_NOTICE.md`](RECONSTRUCTION_NOTICE.md).
 
