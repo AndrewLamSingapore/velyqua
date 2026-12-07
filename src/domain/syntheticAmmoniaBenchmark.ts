@@ -4,6 +4,8 @@ import { estimateAmmoniaSpeciation, type AmmoniaInputs } from './ammoniaSpeciati
 export const SYNTHETIC_AMMONIA_REVISION = 'mve002-ammonia-information-value-v1';
 export const AMMONIA_DEVELOPMENT_SEED = 819;
 export const AMMONIA_EVALUATION_SEED = 20261209;
+export const ADAPTIVE_EVALUATION_SEED = 20261210;
+export type SamplingStrategy = 'fixed' | 'adaptive';
 const HOUR = 3600000;
 const period = 6;
 const maxAge = 4 * HOUR;
@@ -30,12 +32,16 @@ const stats=():Record<Arm,Stat>=>({
   temperature_only:{available:0,unavailable:0,totalError:0,pairedError:0,pairedCount:0},
   both:{available:0,unavailable:0,totalError:0,pairedError:0,pairedCount:0},
 });
-export function runSyntheticAmmoniaBenchmark(seed=AMMONIA_EVALUATION_SEED,days=30) {
+export function runSyntheticAmmoniaBenchmark(seed=AMMONIA_EVALUATION_SEED,days=30,strategy:SamplingStrategy='fixed') {
+  if(strategy!=='fixed'&&strategy!=='adaptive')throw new RangeError('Unknown sampling strategy');
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Number.isSafeInteger(days)||days<1||days>365)throw new RangeError('Invalid synthetic protocol input');
   const random=rng(seed);
   const overall=stats();
   const grouped=Object.fromEntries(families.map(f=>[f,stats()])) as Record<Family,Record<Arm,Stat>>;
   let paired=0, opportunities=0, staleAbstentions=0, missingSensorAbstentions=0;
+  let totalSamples=0, earlySamples=0, maxGapHours=0;
+  const pointErrors: (number|null)[]=[];
+  const sampleHours: number[][]=[];
   for(let day=0;day<days;day++){
     const family=families[day%families.length]!;
     const tankId='fictional-nh3-'+seed+'-'+day;
@@ -51,14 +57,26 @@ export function runSyntheticAmmoniaBenchmark(seed=AMMONIA_EVALUATION_SEED,days=3
       };
     });
     let periodic: {point:Point;hour:number}|null=null;
+    const hours:number[]=[];
     for(let h=0;h<24;h++){
       opportunities++;
       const actual=truth[h]!;
       const measured={ammonia:Math.max(0,actual.ammonia+(random()-.5)*.06),ph:actual.ph+(random()-.5)*.05,temperature:actual.temperature+(random()-.5)*.14};
-      if(h%period===0)periodic={point:measured,hour:h};
+      const unavailable=family==='missing_sensor'&&h>=onset&&h<onset+8;
+      // Only currently available pH/temperature and the last test may trigger an early sample.
+      // The simulated current ammonia value is never used to decide when to sample.
+      const early = strategy==='adaptive' && periodic!==null && !unavailable &&
+        h-periodic.hour>=3 && (Math.abs(measured.ph-periodic.point.ph)>=.2 ||
+        Math.abs(measured.temperature-periodic.point.temperature)>=1.2);
+      const due = strategy==='fixed' ? h%period===0 : h>=hours.length*period;
+      if(hours.length<4 && (due||early)){
+        if(hours.length>0)maxGapHours=Math.max(maxGapHours,h-hours[hours.length-1]!);
+        if(early&&!due)earlySamples++;
+        hours.push(h);totalSamples++;
+        periodic={point:measured,hour:h};
+      }
       if(!periodic)throw Error('Missing periodic initialization');
       const p=periodic, currentTime=at(day,h);
-      const unavailable=family==='missing_sensor'&&h>=onset&&h<onset+8;
       const output:Partial<Record<Arm,number>>={};
       for(const arm of arms){
         const phLive=arm==='ph_only'||arm==='both';
@@ -75,6 +93,7 @@ export function runSyntheticAmmoniaBenchmark(seed=AMMONIA_EVALUATION_SEED,days=3
           else if(arm==='both'&&estimate.reason==='stale_evidence')staleAbstentions++;
         }else if(arm==='both')missingSensorAbstentions++;
       }
+      pointErrors.push(output.both??null);
       const all=arms.every(arm=>output[arm]!==undefined);
       if(all)paired++;
       for(const arm of arms){
@@ -86,12 +105,15 @@ export function runSyntheticAmmoniaBenchmark(seed=AMMONIA_EVALUATION_SEED,days=3
         }
       }
     }
+    if(hours.length!==4)throw Error('Unequal daily sample budget');
+    maxGapHours=Math.max(maxGapHours,24-hours[hours.length-1]!);
+    sampleHours.push(hours);
   }
   const summary=(s:Stat)=>({available:s.available,unavailable:s.unavailable,
     meanAbsoluteErrorMgNH3L:s.available?s.totalError/s.available:null,
     pairedMeanAbsoluteErrorMgNH3L:s.pairedCount?s.pairedError/s.pairedCount:null,pairedCount:s.pairedCount});
   const summarize=(s:Record<Arm,Stat>)=>Object.fromEntries(arms.map(a=>[a,summary(s[a])])) as Record<Arm,ReturnType<typeof summary>>;
-  return {revision:SYNTHETIC_AMMONIA_REVISION,mode:'synthetic_fixture' as const,seed,days,opportunities,paired,staleAbstentions,missingSensorAbstentions,
+  return {revision:SYNTHETIC_AMMONIA_REVISION,mode:'synthetic_fixture' as const,strategy,seed,days,opportunities,paired,staleAbstentions,missingSensorAbstentions,totalSamples,earlySamples,maxGapHours,sampleHours,pointErrors,
     arms:summarize(overall),byFamily:Object.fromEntries(families.map(f=>[f,summarize(grouped[f])])) as Record<Family,ReturnType<typeof summarize>>,
     limitation:'Same-family latent equilibrium; periodic total ammonia is historical, never a current concentration. Conditional error and availability only; not physical chemistry accuracy, toxicity, prediction or care advice.'};
 }
