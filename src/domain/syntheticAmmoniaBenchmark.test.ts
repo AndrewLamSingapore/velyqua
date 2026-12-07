@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AMMONIA_DEVELOPMENT_SEED, AMMONIA_EVALUATION_SEED, ADAPTIVE_EVALUATION_SEED, runSyntheticAmmoniaBenchmark } from './syntheticAmmoniaBenchmark';
+import { AMMONIA_DEVELOPMENT_SEED, AMMONIA_EVALUATION_SEED, ADAPTIVE_EVALUATION_SEED, BOUNDED_EVALUATION_SEEDS, runSyntheticAmmoniaBenchmark } from './syntheticAmmoniaBenchmark';
 
 describe('MVE-002 synthetic ammonia information value',()=>{
   it('compares all four arms on matched available points and reports abstention',()=>{
@@ -49,5 +49,34 @@ describe('equal-budget adaptive sampling on a new fixed seed',()=>{
       adaptive:{samples:adaptive.totalSamples,early:adaptive.earlySamples,maxGapHours:adaptive.maxGapHours,available:adaptive.arms.both.available,stale:adaptive.staleAbstentions,byFamily:adaptive.byFamily}};
     console.log('MVE002_ADAPTIVE_SAMPLING',JSON.stringify(result));
     expect(adaptive).toEqual(runSyntheticAmmoniaBenchmark(ADAPTIVE_EVALUATION_SEED,30,'adaptive'));
+  });
+});
+
+
+describe('bounded adaptive scheduling with fresh repeated seeds',()=>{
+  it('retains the four-test budget and enforces maximum seven-hour gaps',()=>{
+    const rows=BOUNDED_EVALUATION_SEEDS.map(seed=>{
+      const fixed=runSyntheticAmmoniaBenchmark(seed,30,'fixed');
+      const adaptive=runSyntheticAmmoniaBenchmark(seed,30,'adaptive');
+      const bounded=runSyntheticAmmoniaBenchmark(seed,30,'bounded');
+      expect(bounded.totalSamples).toBe(120);
+      expect(bounded.maxGapHours).toBeLessThanOrEqual(7);
+      expect(bounded.sampleHours.every(h=>h.length===4&&h[0]===0&&h.every((t,i)=>i===0||t>h[i-1]!))).toBe(true);
+      const paired=fixed.pointErrors.flatMap((v,i)=>{
+        const w=bounded.pointErrors[i];
+        return v!==null&&w!==null&&w!==undefined?[[v,w] as const]:[];
+      });
+      expect(paired.length).toBeGreaterThan(0);
+      const fixedMae=paired.reduce((s,p)=>s+p[0],0)/paired.length;
+      const boundedMae=paired.reduce((s,p)=>s+p[1],0)/paired.length;
+      // Locked noninferiority screen; report failures rather than tune on evaluation data.
+      const eligible=bounded.arms.both.available>=fixed.arms.both.available-7 && boundedMae<=fixedMae;
+      return {seed,paired:paired.length,fixedMae,boundedMae,eligible,
+        fixedAvailable:fixed.arms.both.available,boundedAvailable:bounded.arms.both.available,
+        unboundedAvailable:adaptive.arms.both.available,boundedGap:bounded.maxGapHours,
+        unboundedGap:adaptive.maxGapHours,early:bounded.earlySamples};
+    });
+    console.log('MVE003_BOUNDED_SCREEN',JSON.stringify({rows,eligibleSeeds:rows.filter(r=>r.eligible).length,
+      decision:rows.every(r=>r.eligible)?'candidate_for_independent_synthetic_review':'retain_fixed_schedule'}));
   });
 });

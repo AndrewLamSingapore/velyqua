@@ -5,7 +5,8 @@ export const SYNTHETIC_AMMONIA_REVISION = 'mve002-ammonia-information-value-v1';
 export const AMMONIA_DEVELOPMENT_SEED = 819;
 export const AMMONIA_EVALUATION_SEED = 20261209;
 export const ADAPTIVE_EVALUATION_SEED = 20261210;
-export type SamplingStrategy = 'fixed' | 'adaptive';
+export const BOUNDED_EVALUATION_SEEDS = [20261211,20261212,20261213,20261214] as const;
+export type SamplingStrategy = 'fixed' | 'adaptive' | 'bounded';
 const HOUR = 3600000;
 const period = 6;
 const maxAge = 4 * HOUR;
@@ -33,7 +34,7 @@ const stats=():Record<Arm,Stat>=>({
   both:{available:0,unavailable:0,totalError:0,pairedError:0,pairedCount:0},
 });
 export function runSyntheticAmmoniaBenchmark(seed=AMMONIA_EVALUATION_SEED,days=30,strategy:SamplingStrategy='fixed') {
-  if(strategy!=='fixed'&&strategy!=='adaptive')throw new RangeError('Unknown sampling strategy');
+  if(strategy!=='fixed'&&strategy!=='adaptive'&&strategy!=='bounded')throw new RangeError('Unknown sampling strategy');
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Number.isSafeInteger(days)||days<1||days>365)throw new RangeError('Invalid synthetic protocol input');
   const random=rng(seed);
   const overall=stats();
@@ -65,13 +66,18 @@ export function runSyntheticAmmoniaBenchmark(seed=AMMONIA_EVALUATION_SEED,days=3
       const unavailable=family==='missing_sensor'&&h>=onset&&h<onset+8;
       // Only currently available pH/temperature and the last test may trigger an early sample.
       // The simulated current ammonia value is never used to decide when to sample.
-      const early = strategy==='adaptive' && periodic!==null && !unavailable &&
+      const early = strategy!=='fixed' && periodic!==null && !unavailable &&
         h-periodic.hour>=3 && (Math.abs(measured.ph-periodic.point.ph)>=.2 ||
         Math.abs(measured.temperature-periodic.point.temperature)>=1.2);
-      const due = strategy==='fixed' ? h%period===0 : h>=hours.length*period;
-      if(hours.length<4 && (due||early)){
+      // A bounded move is permitted only when all remaining gaps can stay <= 7h.
+      // The end-of-window boundary is included; no extra samples are invented.
+      const earliest = Math.max(0,24-(4-hours.length)*7);
+      const due = strategy==='fixed' ? h%period===0 : strategy==='bounded' ?
+        h>=hours.length*period || (periodic!==null && h-periodic.hour>=7) : h>=hours.length*period;
+      const allowedEarly = early && (strategy!=='bounded'||h>=earliest);
+      if(hours.length<4 && (due||allowedEarly)){
         if(hours.length>0)maxGapHours=Math.max(maxGapHours,h-hours[hours.length-1]!);
-        if(early&&!due)earlySamples++;
+        if(allowedEarly&&!due)earlySamples++;
         hours.push(h);totalSamples++;
         periodic={point:measured,hour:h};
       }
@@ -107,6 +113,7 @@ export function runSyntheticAmmoniaBenchmark(seed=AMMONIA_EVALUATION_SEED,days=3
     }
     if(hours.length!==4)throw Error('Unequal daily sample budget');
     maxGapHours=Math.max(maxGapHours,24-hours[hours.length-1]!);
+    if(strategy==='bounded' && [...hours.slice(1),24].some((h,i)=>h-hours[i]!>7))throw Error('Bounded schedule exceeded gap');
     sampleHours.push(hours);
   }
   const summary=(s:Stat)=>({available:s.available,unavailable:s.unavailable,
