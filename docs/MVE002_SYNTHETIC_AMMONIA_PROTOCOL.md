@@ -1,0 +1,8 @@
+# MVE-002 synthetic ammonia information value / 合成氨信息价值
+
+Candidate preregistration, 7 December 2026. This is independent of thermal PR #151. Reuse the existing equilibrium estimator, not the physical-reference provenance adapter (which intentionally rejects synthetic records). No production, owner, animal or device data.
+
+- 30 independent fictional 24-hour windows; stable, pH shift, temperature shift, total-ammonia rise, coupled changes, missing sensor. Five per family. Fixed development seed 819, evaluation seed 20261209. No fitting or optimization.
+- All arms receive identical total-ammonia samples every six hours. A holds periodic pH and temperature; B updates pH; C updates temperature; D updates both. Same 4-hour maximum age and skew for all. Missing continuous sensors abstain. Periodic total ammonia is historical and never claimed to be a current measurement. No threshold or automatic action.
+- Latent fictional reference uses the same equilibrium formula family as the tested model. This evaluates information availability under assumed dynamics, NOT independent chemistry verification. Report available/unavailable counts, absolute error on all assessable points and identical paired points, and scenario-specific breakdowns. No superiority target; retain negative results. Freshness windows are synthetic experimental assumptions, not care rules.
+- A rising total-ammonia scenario explicitly tests the limitation of updating only pH/temperature. No prediction, species safety, welfare or physical performance claim. Distinct later chemistry validation must use independently measured references and reviewed protocol.
