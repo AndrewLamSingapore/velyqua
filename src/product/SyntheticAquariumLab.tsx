@@ -36,7 +36,7 @@ export function SyntheticAquariumLab() {
 }
 const styles = StyleSheet.create({
   shell: { marginTop: 16, borderWidth: 1, borderColor: '#375263', borderRadius: 14, padding: 16, backgroundColor: '#041523' },
-  eyebrow: { color: '#4AF0E3', fontSize: 13, fontWeight: '800' },
+  eyebrow: { color: '#4AF0E3', fontSize: 14, fontWeight: '800' },
   title: { color: '#F5FFFF', fontSize: 20, fontWeight: '800', marginTop: 8 },
   body: { color: '#B9D1DB', fontSize: 14, lineHeight: 21, marginTop: 8 },
   label: { color: '#8FE8E1', fontSize: 14, fontWeight: '800', marginTop: 12 },
