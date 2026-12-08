@@ -506,7 +506,7 @@ const styles = StyleSheet.create({
   choiceRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginVertical: 14 },
   choice: { paddingHorizontal: 15, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   choiceActive: { backgroundColor: colors.teal, borderColor: colors.teal },
-  choiceText: { color: colors.ink, fontWeight: '700' },
+  choiceText: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   choiceActiveText: { color: colors.white, fontWeight: '800' },
   preview: { fontSize: 34, fontWeight: '900', color: colors.navy, marginTop: 14 },
   warning: { fontSize: 14, lineHeight: 21, color: colors.coral, marginTop: 14 },
@@ -516,9 +516,9 @@ const styles = StyleSheet.create({
   sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   close: { fontSize: 34, color: colors.muted },
   paramRow: { maxHeight: 52, marginVertical: 8 },
-  param: { paddingHorizontal: 13, height: 42, borderRadius: 12, justifyContent: 'center', marginRight: 7, backgroundColor: colors.cloud },
+  param: { paddingHorizontal: 13, minHeight: 44, borderRadius: 12, justifyContent: 'center', marginRight: 7, backgroundColor: colors.cloud },
   paramActive: { backgroundColor: colors.navy },
-  paramActiveText: { color: colors.white, fontWeight: '800' },
+  paramActiveText: { color: colors.white, fontSize: 16, fontWeight: '800' },
   input: { borderWidth: 1, borderColor: colors.line, borderRadius: 14, minHeight: 54, padding: 14, fontSize: 17, color: colors.ink, marginTop: 12 },
   noteInput: { height: 96, textAlignVertical: 'top' }
 });
