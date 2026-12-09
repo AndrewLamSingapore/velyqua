@@ -74,6 +74,9 @@ class FakeSqlite implements SqlitePort {
       this.records.delete(String(params[0]));
     } else if (sql.includes('UPDATE migration_claims')) {
       const [owner, source, previous] = params.map(String);
+      if (owner === undefined || source === undefined || previous === undefined) {
+        throw new Error('Missing migration claim update parameter');
+      }
       if (this.claims.get(source) === previous) this.claims.set(source, owner);
     } else if (sql.includes('DELETE FROM migration_claims')) {
       for (const [source, account] of this.claims) if (account === params[0]) this.claims.delete(source);
