@@ -1,12 +1,39 @@
 """Exercise the guest warning sequence against a served VELYQUA web build."""
 import sys
+from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 
 from playwright.sync_api import expect, sync_playwright
 
 
+POLICY_VIOLATIONS = []
+
+
+def isolated_context(browser, url, **options):
+    context = browser.new_context(service_workers="block", **options)
+    origin = urlsplit(url).netloc
+    context.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).netloc == origin and route.request.method in ("GET", "HEAD") else route.abort())
+    context.expose_function("__recordPolicyViolation", lambda entry: POLICY_VIOLATIONS.append(entry))
+    context.add_init_script("""() => document.addEventListener('securitypolicyviolation', event => {
+        if (event.disposition === 'enforce') window.__recordPolicyViolation({directive:event.effectiveDirective});
+    })""")
+    return context
+
+
+def verify_policy(browser, url):
+    context = isolated_context(browser, url)
+    response = context.request.get(url)
+    assert response.ok
+    policy = response.headers["content-security-policy"]
+    assert "default-src 'self'" in policy
+    assert "script-src 'self'" in policy
+    assert "script-src-attr 'none'" in policy
+    assert "frame-ancestors 'self' https://authority-engine-app.vercel.app" in policy
+    context.close()
+
+
 def verify(browser, url):
-    context = browser.new_context(timezone_id="UTC")
+    context = isolated_context(browser, url, timezone_id="UTC")
     page = context.new_page()
     page.goto(url)
     today = datetime.now(timezone.utc).date()
@@ -66,7 +93,7 @@ def verify(browser, url):
 
 
 def verify_missing_fish(browser, url):
-    context = browser.new_context(timezone_id="UTC")
+    context = isolated_context(browser, url, timezone_id="UTC")
     page = context.new_page()
     page.goto(url)
     for name, outcome, note in [
@@ -96,7 +123,7 @@ def verify_missing_fish(browser, url):
 
 
 def verify_sample_source(browser, url):
-    context = browser.new_context()
+    context = isolated_context(browser, url)
     page = context.new_page()
     page.goto(url)
     def water(parameter, value, tap=False):
@@ -130,7 +157,7 @@ def verify_sample_source(browser, url):
 
 
 def verify_breathing(browser, url):
-    context = browser.new_context()
+    context = isolated_context(browser, url)
     page = context.new_page()
     page.goto(url)
     def start():
@@ -173,7 +200,7 @@ def verify_breathing(browser, url):
 
 def verify_ammonia_retest(browser, url):
     import re
-    context = browser.new_context()
+    context = isolated_context(browser, url)
     page = context.new_page()
     page.goto(url)
     def ammonia(value, source="Tank"):
@@ -210,7 +237,7 @@ def verify_ammonia_retest(browser, url):
 
 
 def verify_nitrate_comparison(browser, url):
-    context = browser.new_context()
+    context = isolated_context(browser, url)
     page = context.new_page()
     page.goto(url)
     for source, value in [("Tap water", "30"), ("Tank", "10")]:
@@ -237,7 +264,7 @@ def verify_nitrate_comparison(browser, url):
 def verify_public_walkthrough(browser, url):
     """Exercise the public synthetic scenario at mobile and desktop widths."""
     for width in (390, 1280):
-        context = browser.new_context(viewport={"width": width, "height": 844})
+        context = isolated_context(browser, url, viewport={"width": width, "height": 844})
         page = context.new_page()
         page.goto(url)
         observe = page.get_by_role("button", name="1 · Observe", exact=True)
@@ -272,7 +299,7 @@ def verify_public_walkthrough(browser, url):
 
 def verify_ammonia_experiment(browser, url):
     for width in (390, 768, 1280):
-        context = browser.new_context(viewport={"width": width, "height": 844})
+        context = isolated_context(browser, url, viewport={"width": width, "height": 844})
         page = context.new_page()
         page.goto(url)
         before = page.get_by_text("MORE INFORMATION", exact=True).first
@@ -312,6 +339,7 @@ def verify_ammonia_experiment(browser, url):
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         with playwright.chromium.launch() as browser:
+            verify_policy(browser, sys.argv[1])
             verify(browser, sys.argv[1])
             verify_missing_fish(browser, sys.argv[1])
             verify_sample_source(browser, sys.argv[1])
@@ -320,3 +348,5 @@ if __name__ == "__main__":
             verify_nitrate_comparison(browser, sys.argv[1])
             verify_public_walkthrough(browser, sys.argv[1])
             verify_ammonia_experiment(browser, sys.argv[1])
+            assert not POLICY_VIOLATIONS, POLICY_VIOLATIONS
+            print('PASS enforced CSP: local guest and synthetic walkthrough browser journeys')
