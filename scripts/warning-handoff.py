@@ -386,10 +386,10 @@ def verify_offline_shell(browser, url):
     page = context.new_page()
     page.goto(url, wait_until="load")
     expect(page.get_by_role("button", name="Record an observation")).to_be_visible()
-    page.wait_for_function("navigator.serviceWorker.getRegistration().then(r => !!r && !!r.active)", timeout=20000)
+    page.wait_for_function("async () => !!(await navigator.serviceWorker.getRegistration())?.active", timeout=20000)
     # A reload puts the page under control of the newly installed worker.
     page.reload(wait_until="load")
-    page.wait_for_function("!!navigator.serviceWorker.controller", timeout=20000)
+    page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=20000)
     expect(page.get_by_role("button", name="Record an observation")).to_be_visible()
     page.wait_for_function("""async () => {
         const cache = await caches.open('velyqua-shell-v2');
