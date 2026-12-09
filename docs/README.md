@@ -15,6 +15,7 @@ The 12 August 2026 VELYQUA 2.0 blueprint established the baseline. It no longer 
 | [Decision Log](DECISION_LOG.md) | Material controlled changes and superseded direction |
 | [MVP Requirements](MVP_REQUIREMENTS.md) | Release-blocking requirements and acceptance evidence |
 | [Architecture Decisions](ARCHITECTURE_DECISIONS.md) | Current/target architecture and technical boundaries |
+| [VELYQUA Computational Intelligence Architecture (VCIA)](VCIA.md) | Logical computation map and first physical evidence milestone; existing policies remain authoritative |
 | [Ammonia Toxicity Fusion V1](AMMONIA_TOXICITY_FUSION_V1.md) | Approved ammonia/NH3 cross-parameter specification |
 | [Roadmap and Release Gates](ROADMAP_AND_RELEASE_GATES.md) | Delivery sequence and validation gates |
 | [Clean Room and Sources](CLEAN_ROOM_AND_SOURCES.md) | Independent-development/source controls |
