@@ -72,6 +72,9 @@ class FakeSqlite implements SqlitePort {
       for (const [id, row] of this.outbox) if (row.accountId === params[0]) this.outbox.delete(id);
     } else if (sql.includes('DELETE FROM account_tank_records')) {
       this.records.delete(String(params[0]));
+    } else if (sql.includes('UPDATE migration_claims')) {
+      const [owner, source, previous] = params.map(String);
+      if (this.claims.get(source) === previous) this.claims.set(source, owner);
     } else if (sql.includes('DELETE FROM migration_claims')) {
       for (const [source, account] of this.claims) if (account === params[0]) this.claims.delete(source);
     } else if (sql.includes('INSERT OR IGNORE INTO migration_claims')) {
@@ -204,5 +207,25 @@ describe('SQLite account store reconstruction', () => {
     await store.markFailure('owner-a', 'network unavailable');
     expect(db.failures.get('owner-a')).toEqual({ attempts: 1, message: 'network unavailable' });
     expect(db.failures.has('owner-b')).toBe(false);
+  });
+
+  it('does not reimport a consumed unscoped legacy source after account deletion', async () => {
+    const db = new FakeSqlite();
+    const store = new AccountSqliteStore(db);
+    const source = '@velyqua/tank/v1';
+    await store.importInitial('owner-a', accountRecord('owner-a'), source);
+    await store.deleteAccount('owner-a');
+    expect(await store.legacyMigrationOwner()).toBe('');
+    const next = await store.importInitial('owner-b', accountRecord('owner-a'), source);
+    expect(next.starter).toBe(true);
+    expect(next.tank.name).not.toBe('owner-a tank');
+  });
+
+  it('consumes a marker-only legacy source and does not overwrite another owner claim', async () => {
+    const store = new AccountSqliteStore(new FakeSqlite());
+    await store.deleteAccount('owner-a', 'owner-a');
+    expect(await store.legacyMigrationOwner()).toBe('');
+    await store.deleteAccount('owner-b', 'owner-b');
+    expect(await store.legacyMigrationOwner()).toBe('');
   });
 });

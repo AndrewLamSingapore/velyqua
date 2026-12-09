@@ -2,6 +2,7 @@ import { AppState } from 'react-native';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { setupURLPolyfill } from 'react-native-url-polyfill';
 import { secureSessionStorage } from '../auth/secureSessionStorage';
+import { captureOwnerToken, OwnerSessionSnapshot } from './ownerSession';
 
 setupURLPolyfill();
 
@@ -40,4 +41,11 @@ if (supabase) {
 export function requireSupabase(): SupabaseClient {
   if (!supabase) throw new Error(`Cloud is not configured: ${cloudConfiguration.missing.join(', ')}`);
   return supabase;
+}
+
+/** An isolated data client: no shared Auth state, refresh or anonymous fallback. */
+export function ownerBoundTankClient(ownerId: string, session: OwnerSessionSnapshot, active: () => boolean): SupabaseClient {
+  if (!url || !publishableKey) throw new Error('Cloud is not configured.');
+  const accessToken = captureOwnerToken(ownerId, session, active);
+  return createClient(url, publishableKey, { accessToken });
 }
