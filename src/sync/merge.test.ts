@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Tank } from '../domain/types';
+import { Reading, Tank } from '../domain/types';
 import { mergeTankSnapshots } from './merge';
 
 const base = (updatedAt: string): Tank => ({
@@ -51,7 +51,7 @@ describe('mergeTankSnapshots', () => {
 
 describe('observation conflict preservation', () => {
   const timestamp = '2026-08-13T10:00:00.000Z';
-  const reading = { id: 'same', parameter: 'nitrite' as const, value: 0, unit: 'mg/L', observedAt: timestamp, method: 'manual' };
+  const reading: Reading = { id: 'same', parameter: 'nitrite', value: 0, unit: 'mg/L', observedAt: timestamp, method: 'manual' };
 
   it('stops on divergent equal-version readings in both orders without changing either input', () => {
     const local = { ...base(timestamp), readings: [reading] };
@@ -71,7 +71,7 @@ describe('observation conflict preservation', () => {
   });
 
   it('deduplicates identical records despite different property order', () => {
-    const reordered = { method: reading.method, observedAt: timestamp, unit: 'mg/L', value: 0, parameter: 'nitrite' as const, id: 'same' };
+    const reordered: Reading = { method: reading.method, observedAt: timestamp, unit: 'mg/L', value: 0, parameter: 'nitrite' as const, id: 'same' };
     const merged = mergeTankSnapshots({ ...base(timestamp), readings: [reading] }, { ...base(timestamp), readings: [reordered] });
     expect(merged.readings).toHaveLength(1);
     expect(merged.readings[0]?.value).toBe(0);
