@@ -336,10 +336,80 @@ def verify_ammonia_experiment(browser, url):
         context.close()
 
 
+def verify_authorized_embedding(browser, url):
+    """Synthetic HTTPS origins, fulfilled solely from the loopback candidate."""
+    allowed = "https://authority-engine-app.vercel.app"
+    denied = "https://untrusted-embedding.invalid"
+    child = "https://velyqua.vercel.app"
+    for parent, permitted in [(allowed, True), (denied, False)]:
+        context = browser.new_context(service_workers="block")
+        messages = []
+        def route_fixture(route):
+            target = urlsplit(route.request.url)
+            origin = target.scheme + "://" + target.netloc
+            if route.request.method not in ("GET", "HEAD"):
+                return route.abort()
+            if origin == parent and target.path == "/":
+                return route.fulfill(status=200, content_type="text/html", body='<iframe title="VELYQUA fixture" src="' + child + '/" width="1100" height="900"></iframe>')
+            if origin == child:
+                resource = url.rstrip("/") + target.path
+                if target.query:
+                    resource += "?" + target.query
+                response = context.request.get(resource, max_redirects=0)
+                return route.fulfill(response=response)
+            return route.abort()
+        context.route("**/*", route_fixture)
+        page = context.new_page()
+        page.on("console", lambda message: messages.append(message.text))
+        page.goto(parent + "/", wait_until="load")
+        fixture = page.frame_locator('iframe[title="VELYQUA fixture"]')
+        if permitted:
+            expect(fixture.get_by_role("button", name="Record an observation")).to_be_visible(timeout=20000)
+            expect(fixture.get_by_role("button", name="1 · Observe", exact=True)).to_be_visible()
+        else:
+            page.wait_for_timeout(1000)
+            assert any("frame-ancestors" in message.lower() for message in messages), messages[-10:]
+            assert not any(frame.url.startswith(child + "/") for frame in page.frames), "untrusted parent loaded the application"
+        context.close()
+    print("PASS synthetic authorized embedding and denied foreign parent under candidate CSP")
+
+
+def verify_offline_shell(browser, url):
+    """Actual service worker, disposable browser storage; no hosted backend."""
+    context = browser.new_context()
+    origin = urlsplit(url).netloc
+    context.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).netloc == origin and route.request.method in ("GET", "HEAD") else route.abort())
+    context.expose_function("__recordPolicyViolation", lambda entry: POLICY_VIOLATIONS.append(entry))
+    context.add_init_script("""() => document.addEventListener('securitypolicyviolation', event => {
+        if (event.disposition === 'enforce') window.__recordPolicyViolation({directive:event.effectiveDirective});
+    })""")
+    page = context.new_page()
+    page.goto(url, wait_until="load")
+    expect(page.get_by_role("button", name="Record an observation")).to_be_visible()
+    page.wait_for_function("navigator.serviceWorker.getRegistration().then(r => !!r && !!r.active)", timeout=20000)
+    # A reload puts the page under control of the newly installed worker.
+    page.reload(wait_until="load")
+    page.wait_for_function("!!navigator.serviceWorker.controller", timeout=20000)
+    expect(page.get_by_role("button", name="Record an observation")).to_be_visible()
+    page.wait_for_function("""async () => {
+        const cache = await caches.open('velyqua-shell-v2');
+        const urls = (await cache.keys()).map(r => new URL(r.url).pathname);
+        return urls.includes('/') && urls.some(path => path.startsWith('/_expo/static/') && path.endsWith('.js'));
+    }""", timeout=20000)
+    context.set_offline(True)
+    page.reload(wait_until="load")
+    expect(page.get_by_role("button", name="Record an observation")).to_be_visible(timeout=20000)
+    expect(page.get_by_role("button", name="1 · Observe", exact=True)).to_be_visible()
+    context.close()
+    print("PASS actual worker-controlled cached offline shell under enforced CSP")
+
+
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         with playwright.chromium.launch() as browser:
             verify_policy(browser, sys.argv[1])
+            verify_authorized_embedding(browser, sys.argv[1])
+            verify_offline_shell(browser, sys.argv[1])
             verify(browser, sys.argv[1])
             verify_missing_fish(browser, sys.argv[1])
             verify_sample_source(browser, sys.argv[1])
