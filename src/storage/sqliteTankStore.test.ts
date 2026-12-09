@@ -101,7 +101,7 @@ class FakeSqlite implements SqlitePort {
     }
     if (sql.includes('FROM migration_claims')) {
       const account = this.claims.get(String(params[0]));
-      return (account ? { account_id: account } : null) as T | null;
+      return (account !== undefined ? { account_id: account } : null) as T | null;
     }
     return null;
   }
