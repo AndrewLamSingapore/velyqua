@@ -232,3 +232,54 @@ describe('SQLite account store reconstruction', () => {
     expect(await store.legacyMigrationOwner()).toBe('');
   });
 });
+
+describe('SQLite account store against a real isolated SQLite engine', () => {
+  it('preserves consumed claims, owner isolation and rollback in SQL', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    const port: SqlitePort = {
+      async execAsync(sql) { db.exec(sql); },
+      async runAsync(sql, ...params) { return db.prepare(sql).run(...params); },
+      async getFirstAsync<T>(sql: string, ...params: (string | number | null)[]): Promise<T | null> {
+        return (db.prepare(sql).get(...params) as T | undefined) ?? null;
+      },
+      async getAllAsync<T>(sql: string, ...params: (string | number | null)[]): Promise<T[]> {
+        return db.prepare(sql).all(...params) as T[];
+      },
+      async withExclusiveTransactionAsync(task) {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          await task(port);
+          db.exec('COMMIT');
+        } catch (error) {
+          db.exec('ROLLBACK');
+          throw error;
+        }
+      }
+    };
+    try {
+      const store = new AccountSqliteStore(port);
+      await store.initialize();
+      const source = '@velyqua/tank/v1';
+      await store.importInitial('owner-a', accountRecord('owner-a'), source);
+      await store.persist('owner-b', accountRecord('owner-b'));
+      await store.deleteAccount('owner-a', 'owner-a');
+      expect(await store.legacyMigrationOwner()).toBe('');
+      expect(await store.load('owner-a')).toBeNull();
+      expect(await store.listPending('owner-a')).toHaveLength(0);
+      expect((await store.load('owner-b'))?.tank.name).toBe('owner-b tank');
+      expect(await store.listPending('owner-b')).toHaveLength(1);
+      const next = await store.importInitial('owner-c', accountRecord('owner-a'), source);
+      expect(next.starter).toBe(true);
+      expect(next.tank.name).not.toBe('owner-a tank');
+      await store.deleteAccount('owner-b', 'owner-b');
+      expect(await store.legacyMigrationOwner()).toBe('');
+      db.exec("CREATE TRIGGER reject_test_outbox BEFORE INSERT ON sync_outbox BEGIN SELECT RAISE(ABORT, 'fixture rollback'); END");
+      await expect(store.persist('owner-d', accountRecord('owner-d'))).rejects.toThrow('fixture rollback');
+      expect(await store.load('owner-d')).toBeNull();
+      expect(await store.listPending('owner-d')).toHaveLength(0);
+    } finally {
+      db.close();
+    }
+  });
+});
