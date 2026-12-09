@@ -30,7 +30,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "frame-ancestors 'self' https://authority-engine-app.vercel.app https://authority-engine.vercel.app https://authority-engine-app-andrew-lam-singapore.vercel.app"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://authority-engine-app.vercel.app https://authority-engine.vercel.app https://authority-engine-app-andrew-lam-singapore.vercel.app; script-src-attr 'none'; manifest-src 'self'; form-action 'self'"
         },
         {
           "key": "Content-Security-Policy-Report-Only",

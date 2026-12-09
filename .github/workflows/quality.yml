@@ -38,7 +38,7 @@ jobs:
       - run: '"$RUNNER_TEMP/browser-test/bin/playwright" install --with-deps chromium'
       - name: Test warning priority and guest persistence
         run: |
-          python3 -m http.server 8080 --bind 127.0.0.1 --directory dist &
+          python3 scripts/csp-fixture.py &
           trap 'kill $!' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/ -o /dev/null
           "$RUNNER_TEMP/browser-test/bin/python" scripts/warning-handoff.py http://127.0.0.1:8080/
