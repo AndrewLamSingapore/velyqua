@@ -12,7 +12,12 @@ self.addEventListener('fetch', event => {
     url.pathname.startsWith('/_expo/static/') || url.pathname.startsWith('/assets/');
   if (!staticAsset && !navigation) return;
   event.respondWith(fetch(request).then(response => {
-    if (staticAsset && response.ok && !response.redirected) event.waitUntil(caches.open(CACHE).then(cache => cache.put(request, response.clone())).catch(() => {}));
+    if (staticAsset && response.ok && !response.redirected) {
+      // Clone before returning the network response; the page may consume its body
+      // while the asynchronous cache lookup is still pending.
+      const cachedResponse = response.clone();
+      event.waitUntil(caches.open(CACHE).then(cache => cache.put(request, cachedResponse)).catch(() => {}));
+    }
     return response;
   }).catch(async () => {
     const cached = await caches.match(request);
