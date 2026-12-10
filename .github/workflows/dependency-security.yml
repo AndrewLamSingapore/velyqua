@@ -1,0 +1,21 @@
+name: Dependency security qualification
+on:
+  pull_request:
+    branches: [main]
+    paths: ['package.json', 'package-lock.json', '.github/workflows/dependency-security.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Check locked install and audit
+        run: |
+          npm ci --ignore-scripts --registry=https://registry.npmjs.org
+          npm audit --audit-level=low --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org
+      - name: Verify app and server contracts
+        run: npm run verify
