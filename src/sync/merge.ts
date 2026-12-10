@@ -19,13 +19,37 @@ const activityTime = (item: Activity) => millis(item.updatedAt ?? item.occurredA
 const recordTime = (item: { updatedAt?: string }) => millis(item.updatedAt);
 const photoTime = (item: PhotoRecord) => millis(item.updatedAt ?? item.capturedAt);
 
+// Persisted tank documents are JSON records. Compare values independently of
+// property insertion order; do not silently choose one side of an ambiguous edit.
+function canonicalRecord(value: unknown): string {
+  return JSON.stringify(value, (_key, child: unknown) => {
+    if (child === null || typeof child !== 'object' || Array.isArray(child)) return child;
+    const record = child as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(record).sort().map(key => [key, record[key]]));
+  }) ?? 'undefined';
+}
+
+export class TankMergeConflict extends Error {
+  constructor() {
+    super('Conflicting records have the same timestamp. Sync paused; both stored versions are retained.');
+    this.name = 'TankMergeConflict';
+  }
+}
+
 function mergeById<T extends { id: string }>(left: T[], right: T[], getTime: (item: T) => number): T[] {
-  const merged = new Map<string, T>();
+  const merged = new Map<string, { item: T; conflict: boolean }>();
   for (const item of [...left, ...right]) {
     const existing = merged.get(item.id);
-    if (!existing || getTime(item) >= getTime(existing)) merged.set(item.id, item);
+    if (!existing || getTime(item) > getTime(existing.item)) {
+      merged.set(item.id, { item, conflict: false });
+    } else if (getTime(item) === getTime(existing.item) &&
+      canonicalRecord(item) !== canonicalRecord(existing.item)) {
+      existing.conflict = true;
+    }
   }
-  return [...merged.values()].sort((a, b) => getTime(b) - getTime(a));
+  if ([...merged.values()].some(entry => entry.conflict)) throw new TankMergeConflict();
+  return [...merged.values()].map(entry => entry.item).sort((a, b) =>
+    getTime(b) - getTime(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 export function mergeTankSnapshots(local: Tank, cloud: Tank): Tank {

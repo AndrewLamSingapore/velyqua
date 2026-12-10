@@ -103,3 +103,17 @@ describe('syncTankRecord', () => {
     expect(outcome.record.tank.activities[0]?.id).toBe('other-device');
   });
 });
+
+it('does not upload or mark a divergent equal-time record as synced', async () => {
+  const record = local();
+  const stamp = record.tank.updatedAt;
+  record.tank.readings = [{ id: 'same', parameter: 'nitrite', value: 0, unit: 'mg/L', observedAt: stamp, method: 'manual' }];
+  const cloudTank = { ...record.tank, readings: [{ ...record.tank.readings[0], value: 0.37 }] };
+  const { client, rpc } = clientWithCloud({
+    id: 'tank-1', user_id: 'owner-1', payload: cloudTank,
+    client_updated_at: stamp, revision: 2, updated_at: stamp
+  });
+  await expect(syncTankRecord(client, 'owner-1', record)).rejects.toMatchObject({ name: 'TankMergeConflict' });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(record.pending).toBe(true);
+});
