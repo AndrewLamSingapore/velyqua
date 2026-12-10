@@ -211,3 +211,23 @@ describe('malformed simultaneous evidence', () => {
     }
   });
 });
+
+describe('breathing report chronology', () => {
+  it('keeps a warning open until a correctly dated linked resolution', () => {
+    const report: Tank['activities'][number] = { id: 'breath-1', type: 'breathing_observation',
+      occurredAt: hoursAgo(2), breathing: { subject: 'Fish A', behavior: 'gasping', active: true } };
+    const closure: Tank['activities'][number] = { id: 'close-1', type: 'breathing_resolved',
+      relatedRecordId: report.id, occurredAt: hoursAgo(1) };
+    const assess = (activities: Tank['activities']) => evaluateTank({ ...safeTank, activities });
+    for (const invalid of [
+      { ...closure, occurredAt: hoursAgo(3) },
+      { ...closure, occurredAt: hoursAgo(-1) },
+      { ...closure, occurredAt: 'invalid' },
+      { ...closure, relatedRecordId: 'different-case' }
+    ]) {
+      expect(assess([invalid, report])).toMatchObject({ state: 'needs_attention', showBreathingHistory: true });
+    }
+    expect(assess([{ ...report, occurredAt: 'invalid' }, closure]).state).toBe('needs_attention');
+    expect(assess([closure, report]).state).toBe('all_clear');
+  });
+});
