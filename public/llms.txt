@@ -1,0 +1,9 @@
+# VELYQUA aquarium application
+
+> Manual-first freshwater observations, care history and explainable decision support prototype. No validated physical sensing or disease diagnosis.
+
+- [Public app entry](https://velyqua.vercel.app/)
+- [Public product website](https://velyqua-website.vercel.app/)
+- [Source and limitations](https://github.com/AndrewLamSingapore/velyqua)
+
+Optional navigation aid only. Do not treat authenticated or device-local records as public content. No indexing, deployment acceptance or clinical outcomes are asserted.
