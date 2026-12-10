@@ -106,9 +106,10 @@ describe('syncTankRecord', () => {
 
 it('does not upload or mark a divergent equal-time record as synced', async () => {
   const record = local();
-  const stamp = record.tank.updatedAt;
-  record.tank.readings = [{ id: 'same', parameter: 'nitrite', value: 0, unit: 'mg/L', observedAt: stamp, method: 'manual' }];
-  const cloudTank = { ...record.tank, readings: [{ ...record.tank.readings[0], value: 0.37 }] };
+  const stamp = record.localUpdatedAt;
+  const reading: typeof record.tank.readings[number] = { id: 'same', parameter: 'nitrite', value: 0, unit: 'mg/L', observedAt: stamp, method: 'manual' };
+  record.tank.readings = [reading];
+  const cloudTank = { ...record.tank, readings: [{ ...reading, value: 0.37 }] };
   const { client, rpc } = clientWithCloud({
     id: 'tank-1', user_id: 'owner-1', payload: cloudTank,
     client_updated_at: stamp, revision: 2, updated_at: stamp

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Tank } from '../domain/types';
+import { Reading, Tank } from '../domain/types';
 import { mergeTankSnapshots, TankMergeConflict } from './merge';
 
 const base = (updatedAt: string): Tank => ({
@@ -53,12 +53,13 @@ describe('equal-timestamp synchronization', () => {
   it('pauses rather than silently selecting divergent records in either merge order', () => {
     const left = base(stamp);
     const right = base(stamp);
-    left.readings = [{ id: 'same', parameter: 'nitrite', value: 0, unit: 'mg/L', observedAt: stamp, method: 'manual' }];
-    right.readings = [{ ...left.readings[0], value: 0.37 }];
+    const reading: Reading = { id: 'same', parameter: 'nitrite', value: 0, unit: 'mg/L', observedAt: stamp, method: 'manual' };
+    left.readings = [reading];
+    right.readings = [{ ...reading, value: 0.37 }];
     expect(() => mergeTankSnapshots(left, right)).toThrow(TankMergeConflict);
     expect(() => mergeTankSnapshots(right, left)).toThrow(TankMergeConflict);
-    expect(left.readings[0].value).toBe(0);
-    expect(right.readings[0].value).toBe(0.37);
+    expect(left.readings[0]?.value).toBe(0);
+    expect(right.readings[0]?.value).toBe(0.37);
   });
   it('accepts identical records regardless of property order', () => {
     const left = base(stamp);
