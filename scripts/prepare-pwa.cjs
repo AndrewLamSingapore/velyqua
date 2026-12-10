@@ -6,7 +6,7 @@ const dist = path.join(root, 'dist');
 const source = path.join(root, 'public');
 if (!fs.existsSync(path.join(dist, 'index.html'))) throw new Error('Web export is missing dist/index.html.');
 
-for (const name of ['manifest.webmanifest', 'sw.js', 'velyqua-icon.png', 'velyqua-share.png']) {
+for (const name of ['manifest.webmanifest', 'sw.js', 'velyqua-icon.png', 'velyqua-share.png', 'robots.txt', 'sitemap.xml', 'llms.txt']) {
   fs.copyFileSync(path.join(source, name), path.join(dist, name));
 }
 
