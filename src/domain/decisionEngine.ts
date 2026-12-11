@@ -26,8 +26,19 @@ const ageHours = (iso: string) => (Date.now() - Date.parse(iso)) / 3_600_000;
 const result = (state: AquaState, values: Omit<Recommendation, 'state'>): Recommendation => ({ state, ...values });
 
 export function activeBreathingReports(tank: Tank) {
-  const resolved = new Set(tank.activities.filter(item => item.type === 'breathing_resolved').map(item => item.relatedRecordId));
-  return tank.activities.filter(item => item.type === 'breathing_observation' && item.breathing?.active && !resolved.has(item.id));
+  const now = Date.now();
+  return tank.activities.filter(item => {
+    if (item.type !== 'breathing_observation' || !item.breathing?.active) return false;
+    const observedAt = Date.parse(item.occurredAt);
+    // Invalid or future-dated reports cannot be safely closed by timestamp comparison.
+    // Keep the keeper's active concern visible for verification.
+    if (!Number.isFinite(observedAt) || observedAt > now) return true;
+    return !tank.activities.some(outcome => {
+      if (outcome.type !== 'breathing_resolved' || outcome.relatedRecordId !== item.id) return false;
+      const resolvedAt = Date.parse(outcome.occurredAt);
+      return Number.isFinite(resolvedAt) && resolvedAt >= observedAt && resolvedAt <= now;
+    });
+  });
 }
 
 

@@ -12,6 +12,30 @@ const safeReadings: [Reading, Reading, Reading] = [
 const safeTank: Tank = { ...sampleTank, sourceWaterNitrate: 5, readings: safeReadings };
 
 describe('VELYQUA decision engine', () => {
+  it('does not close a breathing concern using an earlier, future, malformed or unrelated outcome', () => {
+    const report: Tank['activities'][number] = { id: 'breath-a', type: 'breathing_observation', occurredAt: hoursAgo(2), breathing: { subject: 'Fish A', behavior: 'gasping', active: true } };
+    const outcome: Tank['activities'][number] = { id: 'resolved-a', type: 'breathing_resolved', relatedRecordId: report.id, occurredAt: hoursAgo(1) };
+    for (const invalid of [
+      { ...outcome, occurredAt: hoursAgo(3) },
+      { ...outcome, occurredAt: hoursAgo(-1) },
+      { ...outcome, occurredAt: 'not-a-date' },
+      { ...outcome, relatedRecordId: 'other-report' }
+    ]) {
+      for (const activities of [[report, invalid], [invalid, report]]) {
+        expect(evaluateTank({ ...safeTank, activities })).toMatchObject({ state: 'needs_attention', showBreathingHistory: true });
+      }
+    }
+    expect(evaluateTank({ ...safeTank, activities: [report, outcome] }).state).toBe('all_clear');
+  });
+
+  it('keeps active breathing reports with unverifiable dates visible', () => {
+    for (const occurredAt of ['not-a-date', hoursAgo(-1)]) {
+      const report: Tank['activities'][number] = { id: 'breath-a', type: 'breathing_observation', occurredAt, breathing: { subject: 'Fish A', behavior: 'gasping', active: true } };
+      const outcome: Tank['activities'][number] = { id: 'resolved-a', type: 'breathing_resolved', relatedRecordId: report.id, occurredAt: hoursAgo(1) };
+      expect(evaluateTank({ ...safeTank, activities: [report, outcome] })).toMatchObject({ state: 'needs_attention', showBreathingHistory: true });
+    }
+  });
+
   it('keeps legacy tank warnings independent of confirmed and uncertain tap tests', () => {
     const positive = { ...safeReadings[1], value: 0.37 };
     const tap = { ...safeReadings[1], observedAt: hoursAgo(0.5), sampleSource: 'tap' as const };
