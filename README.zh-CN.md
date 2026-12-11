@@ -8,6 +8,19 @@
 
 <h3 align="center">维澜</h3>
 
+> English: [README.md](README.md)
+
+## 初次访问
+
+VELYQUA（维澜）帮助水族饲养者记录水质测试与观察、追踪照护历史并查看可解释的照护建议。例如，记录测量值后可以了解缺失或过期证据如何影响置信度。
+
+[打开水族应用](https://velyqua.vercel.app/) · [产品介绍](https://velyqua-website.vercel.app/) · [本地决策实验室](README.md#local-synthetic-decision-laboratory)
+
+**当前边界：** 当前范围为手动记录与照护逻辑；物理传感、疾病诊断及商业验证尚未确立。请参阅下方重建来源声明。
+
+[浏览完整作品集](https://github.com/AndrewLamSingapore/AndrewLamSingapore/blob/main/README.zh-CN.md#精选项目)。
+
+
 > **洞察微澜，守护水境。**
 > *Detect subtle change. Safeguard the water environment.*
 
