@@ -22,3 +22,22 @@ test('a synthetic replay cannot be relabeled physical without a different receip
  assert.equal(verifyReplayReceipt({...receipt,session:{...session,mode:'physical_records_asserted'}}),false);
  assert.equal(createReplayReceipt({...session,mode:'physical_records_asserted'}).report.qualified,0);
 });
+
+
+const {evaluateTemperatureBench}=require('./temperature-bench-agreement.cjs');
+const bench=()=>({session:{...session,records:[r,{...r,observed_at:t(2),value:27}]},plan:{sensorId:'t',referenceInstrumentId:'ref',referenceCalibrationId:'ref-cal',lockedAt:t(0),expectedPairs:3,maxSkewMs:1000,referenceUncertaintyC:0.1},pairs:[{slot:1,sensorIndex:0,reference:{id:'ref1',rawRecord:'raw1',instrumentId:'ref',calibrationId:'ref-cal',source:'replay',quality:'good',unit:'°C',value:24.5,observedAt:t(1)}},{slot:2,sensorIndex:1,reference:{id:'ref2',rawRecord:'raw2',instrumentId:'ref',calibrationId:'ref-cal',source:'replay',quality:'good',unit:'°C',value:27.5,observedAt:t(2)}}]});
+test('temperature agreement preserves missing denominator and signed error; no admission verdict',()=>{
+ const x=evaluateTemperatureBench(bench());assert.equal(x.kind,'bench_agreement');assert.equal(x.mode,'synthetic_fixture');assert.equal(x.eligiblePairs,2);assert.equal(x.excludedPairs,1);assert.equal(x.metrics.biasC,0);assert.equal(x.metrics.maeC,0.5);assert.equal(x.metrics.rmseC,0.5);assert.equal(x.metrics.maxAbsErrorC,0.5);assert.equal(x.metrics.firstToLastResidualChangeC,-1);assert.equal(x.admission,'not_evaluated');assert.equal(x.rows[2].reason,'missing_pair');
+});
+test('temperature agreement rejects duplicate slots, reused sensor/reference and retroactive plan',()=>{
+ const b=bench();b.pairs[1].slot=1;assert.equal(evaluateTemperatureBench(b).reason,'invalid_or_duplicate_slot');
+ const c=bench();c.pairs[1].sensorIndex=0;assert.equal(evaluateTemperatureBench(c).reason,'invalid_or_duplicate_sensor_index');
+ const d=bench();d.pairs[1].reference.rawRecord='raw1';assert.equal(evaluateTemperatureBench(d).reason,'invalid_or_reused_reference');
+ const e=bench();e.plan.lockedAt=t(1);assert.equal(evaluateTemperatureBench(e).reason,'invalid_plan');
+});
+test('temperature agreement excludes stale or wrong-mode reference and reports zero eligible without metrics',()=>{
+ const b=bench();b.pairs[0].reference.observedAt=t(2);b.pairs[1].reference.source='independent_reference_asserted';const x=evaluateTemperatureBench(b);assert.equal(x.eligiblePairs,0);assert.equal(x.metrics,null);assert.deepEqual(x.unpairedQualifiedSensorIndices,[0,1]);assert.equal(x.rows[0].reason,'reference_misaligned');assert.equal(x.rows[1].reason,'reference_unqualified');
+});
+test('temperature agreement cannot use replay observations as asserted physical evidence',()=>{
+ const b=bench();b.session.mode='physical_records_asserted';const x=evaluateTemperatureBench(b);assert.equal(x.eligiblePairs,0);assert.equal(x.rows[0].reason,'sensor_unqualified');
+});
