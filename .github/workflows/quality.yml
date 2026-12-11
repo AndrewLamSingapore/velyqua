@@ -24,6 +24,10 @@ jobs:
       - run: npm run verify
       - name: Verify Python-owned offline aquatic CLI
         run: python3 -m unittest discover -s scripts -p test_aquatic_core_cli.py -v
+      - name: Verify offline synthetic interval calibration
+        run: python3 -m unittest discover -s scripts -p test_synthetic_interval_calibration.py -v
+      - name: Verify Python-owned offline aquatic CLI
+        run: python3 -m unittest discover -s scripts -p test_aquatic_core_cli.py -v
       - run: npm run export:ios
 
   warning-handoff:
