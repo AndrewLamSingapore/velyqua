@@ -12,6 +12,17 @@
 > *Detect subtle change. Safeguard the water environment.*
 > 简体中文：[README.zh-CN.md](README.zh-CN.md)
 
+## First-time visitor
+
+VELYQUA helps aquarium keepers record water tests and observations, track care history and review explainable care guidance. For example, a keeper can record a measurement and see how missing or stale evidence affects confidence.
+
+[Open the aquarium app](https://velyqua.vercel.app/) · [Product introduction](https://velyqua-website.vercel.app/) · [Local decision lab](#local-synthetic-decision-laboratory)
+
+**What is established:** Manual records and care logic are the present scope; physical sensing, disease diagnosis and commercial validation are not established. See the reconstruction provenance below.
+
+[Browse the complete portfolio](https://github.com/AndrewLamSingapore#selected-projects).
+
+
 > **Reconstruction provenance:** `main` contains the clean-room 0.6 capability reconstruction created from `main@8ed08da`. It is not a recovery of the unavailable historical checkpoint `9c224ec`, and it does not close any external release gate. See [`RECONSTRUCTION_NOTICE.md`](RECONSTRUCTION_NOTICE.md).
 
 ## Public verification pathway
