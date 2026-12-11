@@ -1,6 +1,6 @@
 """Portable VELYQUA synthetic teaching laboratory — not an animal-care tool.
 
-Only the five fictional scenarios from src/product/syntheticAquarium.ts
+The five fictional scenarios and bounded, explicitly synthetic preview fixtures
 are accepted. No user tank readings, device controls, predictions of animal
 health, storage, network or model calls. Python 3.10+ standard library only.
 """
@@ -8,6 +8,9 @@ import argparse
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 import json
 import math
+from datetime import datetime, timezone
+import re
+import sys
 
 SCENARIOS = ("baseline", "missing", "stale", "nitrite", "nitrate")
 LIMITATION = "Arithmetic estimate only. It does not predict biological change, mixing error or future waste production."
@@ -31,6 +34,82 @@ def round_js_one(value):
     with localcontext() as context:
         context.prec = 80
         return float(Decimal.from_float(value).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def arithmetic_preview(current, source, percentage):
+    current, source, percentage = map(bounded_number, (current, source, percentage))
+    fraction = percentage / 100
+    return {
+        "percentage": percentage, "currentNitrate": current,
+        "sourceNitrate": source,
+        "estimatedNitrate": round_js_one(current * (1 - fraction) + source * fraction),
+        "limitation": LIMITATION,
+    }
+
+
+def utc_milliseconds(value):
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", value
+    ):
+        raise ValueError("Expected canonical UTC timestamp")
+    return datetime.fromisoformat(value[:-1] + "+00:00").astimezone(timezone.utc)
+
+
+def synthetic_preview(fixture):
+    """Mirror the owning preview for bounded fictional canonical UTC records.
+
+    Invalid or ambiguous timestamps fail closed; stale nitrate is permitted for
+    arithmetic only, matching the current owning TypeScript preview.
+    """
+    if not isinstance(fixture, dict) or set(fixture) != {
+        "synthetic_only", "readings", "sourceWaterNitrate", "percentage", "now"
+    } or fixture["synthetic_only"] is not True:
+        raise ValueError("Only explicitly synthetic preview fixtures are accepted")
+    readings = fixture["readings"]
+    if not isinstance(readings, list) or len(readings) > 64:
+        raise ValueError("Expected bounded fixture readings")
+    try:
+        now = utc_milliseconds(fixture["now"])
+        source = bounded_number(fixture["sourceWaterNitrate"])
+        percentage = bounded_number(fixture["percentage"])
+        selected = []
+        for reading in readings:
+            if not isinstance(reading, dict) or not set(reading) <= {
+                "parameter", "unit", "value", "observedAt", "sampleSource"
+            }:
+                raise ValueError("Invalid synthetic reading")
+            if reading.get("parameter") != "nitrate" or reading.get("sampleSource") == "tap":
+                continue
+            if reading.get("sampleSource") not in (None, "tank"):
+                return None
+            selected.append((utc_milliseconds(reading.get("observedAt")), reading))
+        if not selected:
+            return None
+        newest = max(instant for instant, _ in selected)
+        if newest > now:
+            return None
+        values = []
+        for instant, reading in selected:
+            if instant != newest:
+                continue
+            if reading.get("unit") != "mg/L":
+                return None
+            values.append(bounded_number(reading.get("value")))
+        if len(set(values)) != 1:
+            return None
+        return arithmetic_preview(values[0], source, percentage)
+    except (ValueError, OverflowError):
+        return None
+
+
+def preview_fixtures():
+    raw = sys.stdin.buffer.read(131073)
+    if len(raw) > 131072:
+        raise ValueError("Fixture input exceeds byte limit")
+    fixtures = json.loads(raw)
+    if not isinstance(fixtures, list) or len(fixtures) > 128:
+        raise ValueError("Expected bounded fixture batch")
+    print(json.dumps([synthetic_preview(fixture) for fixture in fixtures], allow_nan=False))
 
 
 def teaching_recommendation(scenario):
@@ -89,8 +168,6 @@ def laboratory(scenario, percentage, source_nitrate):
         raise ValueError("Unknown teaching scenario")
     percentage, source_nitrate = bounded_number(percentage), bounded_number(source_nitrate)
     current = 60 if scenario == "nitrate" else 30
-    fraction = percentage / 100
-    estimated = round_js_one(current * (1 - fraction) + source_nitrate * fraction)
     return {
         "schema": 1,
         "synthetic_only": True,
@@ -98,19 +175,20 @@ def laboratory(scenario, percentage, source_nitrate):
         "model_calls": 0,
         "actuation_allowed": False,
         "recommendation": teaching_recommendation(scenario),
-        "preview": {
-            "percentage": percentage,
-            "currentNitrate": current,
-            "sourceNitrate": source_nitrate,
-            "estimatedNitrate": estimated,
-            "limitation": LIMITATION,
-        },
+        "preview": arithmetic_preview(current, source_nitrate, percentage),
         "disclosure": "Fictional teaching scenario only; quoted rule output is not a recommendation for any real aquarium. No real measurements or equipment are connected.",
         "disclosure_zh": "仅限虚构教学情景。规则输出不适用于任何真实鱼缸；未连接实际检测记录或设备。",
     }
 
 
 def main():
+    if sys.argv[1:] == ['--preview-fixtures']:
+        try:
+            preview_fixtures()
+        except (ValueError, UnicodeError) as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(2)
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", required=True, choices=SCENARIOS)
     parser.add_argument("--percentage", required=True, type=float)
