@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Tank } from '../domain/types';
-import { mergeTankSnapshots } from './merge';
+import { Reading, Tank } from '../domain/types';
+import { mergeTankSnapshots, TankMergeConflict } from './merge';
 
 const base = (updatedAt: string): Tank => ({
   id: 'tank-1',
@@ -45,5 +45,35 @@ describe('mergeTankSnapshots', () => {
     expect(merged.livestock?.map((item) => item.id)).toEqual(['fish-1']);
     expect(merged.plants?.map((item) => item.id)).toEqual(['plant-1']);
     expect(merged.equipment?.map((item) => item.id)).toEqual(['filter-1']);
+  });
+});
+
+describe('equal-timestamp synchronization', () => {
+  const stamp = '2026-08-13T10:00:00.000Z';
+  it('pauses rather than silently selecting divergent records in either merge order', () => {
+    const left = base(stamp);
+    const right = base(stamp);
+    const reading: Reading = { id: 'same', parameter: 'nitrite', value: 0, unit: 'mg/L', observedAt: stamp, method: 'manual' };
+    left.readings = [reading];
+    right.readings = [{ ...reading, value: 0.37 }];
+    expect(() => mergeTankSnapshots(left, right)).toThrow(TankMergeConflict);
+    expect(() => mergeTankSnapshots(right, left)).toThrow(TankMergeConflict);
+    expect(left.readings[0]?.value).toBe(0);
+    expect(right.readings[0]?.value).toBe(0.37);
+  });
+  it('accepts identical records regardless of property order', () => {
+    const left = base(stamp);
+    const right = base(stamp);
+    left.activities = [{ id: 'same', type: 'feeding', occurredAt: stamp }];
+    right.activities = [{ occurredAt: stamp, type: 'feeding', id: 'same' }];
+    expect(mergeTankSnapshots(left, right).activities).toHaveLength(1);
+  });
+  it('does not let superseded equal-time conflicts block a later revision', () => {
+    const left = base(stamp);
+    const right = base(stamp);
+    left.activities = [{ id: 'same', type: 'feeding', occurredAt: stamp },
+      { id: 'same', type: 'observation', occurredAt: stamp }];
+    right.activities = [{ id: 'same', type: 'feeding', occurredAt: '2026-08-13T11:00:00.000Z' }];
+    expect(mergeTankSnapshots(left, right).activities).toEqual(right.activities);
   });
 });
