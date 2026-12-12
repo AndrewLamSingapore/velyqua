@@ -297,7 +297,7 @@ VELYQUA 是 [Andrew Lam 运营智能作品集](https://github.com/AndrewLamSinga
 
 仓库宣传创意，通过有界的 Higgsfield 活动生成（批次 2026-10-22，零重试，低于 US$0.03 上限）：
 
-![VELYQUA 宣传视觉](docs/ads/ad-1600x900.png)
+![VELYQUA 宣传视觉](https://github.com/AndrewLamSingapore/velyqua/blob/aa337b644878d489cca5a1fea99a403a1c8088b3/docs/ads/ad-1600x900.png?raw=true)
 
 ## 电影级体验标准
 
