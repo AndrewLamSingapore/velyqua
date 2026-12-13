@@ -1,5 +1,5 @@
 {
-  "git": { "deploymentEnabled": false },
+  "git": { "deploymentEnabled": true },
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,
