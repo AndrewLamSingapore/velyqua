@@ -77,3 +77,8 @@ describe('equal-timestamp synchronization', () => {
     expect(mergeTankSnapshots(left, right).activities).toEqual(right.activities);
   });
 });
+
+it('rejects mismatched tank identities before merging any records', () => {
+  const stamp = '2026-08-13T10:00:00.000Z';
+  expect(() => mergeTankSnapshots(base(stamp), { ...base(stamp), id: 'different-tank' })).toThrow('Tank identity mismatch');
+});
