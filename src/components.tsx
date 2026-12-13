@@ -7,7 +7,7 @@ export function Card({ children }: PropsWithChildren) {
 }
 
 export function SectionTitle({ children }: PropsWithChildren) {
-  return <Text style={styles.section}>{children}</Text>;
+  return <Text accessibilityRole="header" style={styles.section}>{children}</Text>;
 }
 
 export function Button({

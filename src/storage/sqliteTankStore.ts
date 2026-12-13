@@ -335,9 +335,28 @@ export class AccountSqliteStore {
     );
   }
 
-  async deleteAccount(accountId: string): Promise<void> {
+  async legacyMigrationOwner(): Promise<string | null> {
+    const claim = await this.db.getFirstAsync<MigrationClaimRow>(
+      'SELECT account_id FROM migration_claims WHERE source_key = ? LIMIT 1', LEGACY_TANK_KEY
+    );
+    return claim?.account_id ?? null;
+  }
+
+  async deleteAccount(accountId: string, legacyMarkerOwner: string | null = null): Promise<void> {
     requireAccountId(accountId);
     await this.db.withExclusiveTransactionAsync(async (transaction) => {
+      // Keep a non-identifying consumed-source marker even if AsyncStorage cleanup
+      // is interrupted. An empty owner is never an authenticated account id.
+      if (legacyMarkerOwner === accountId) {
+        await transaction.runAsync(
+          'INSERT OR IGNORE INTO migration_claims (source_key, account_id, imported_at) VALUES (?, ?, ?)',
+          LEGACY_TANK_KEY, '', this.clock()
+        );
+      }
+      await transaction.runAsync(
+        'UPDATE migration_claims SET account_id = ? WHERE source_key = ? AND account_id = ?',
+        '', LEGACY_TANK_KEY, accountId
+      );
       await transaction.runAsync('DELETE FROM sync_outbox WHERE account_id = ?', accountId);
       await transaction.runAsync('DELETE FROM account_tank_records WHERE account_id = ?', accountId);
       await transaction.runAsync('DELETE FROM migration_claims WHERE account_id = ?', accountId);
@@ -362,7 +381,7 @@ async function openStore(): Promise<AccountSqliteStore> {
   return storePromise;
 }
 
-async function readImportCandidate(accountId: string): Promise<{
+async function readImportCandidate(accountId: string, store: AccountSqliteStore): Promise<{
   record: LocalTankRecord;
   sourceKey?: string;
 }> {
@@ -372,6 +391,13 @@ async function readImportCandidate(accountId: string): Promise<{
     return { record: parseLocalTankRecord(scopedRaw, scopedKey), sourceKey: scopedKey };
   }
 
+  const claim = await store.legacyMigrationOwner();
+  const marker = await AsyncStorage.getItem(LEGACY_MIGRATION_OWNER_KEY);
+  // Honor both the old migration marker and the transactional claim. A consumed
+  // or other-owner source is not parsed or copied into this owner's account.
+  if ((claim !== null && claim !== accountId) || (marker !== null && marker !== accountId)) {
+    return { record: createStarterRecord() };
+  }
   const legacyRaw = await AsyncStorage.getItem(LEGACY_TANK_KEY);
   if (legacyRaw !== null) {
     const now = new Date().toISOString();
@@ -388,9 +414,11 @@ export async function loadTankRecordSqlite(accountId: string): Promise<LocalTank
   const store = await openStore();
   const existing = await store.load(accountId);
   if (existing) return existing;
-  const candidate = await readImportCandidate(accountId);
+  const candidate = await readImportCandidate(accountId, store);
   const imported = await store.importInitial(accountId, candidate.record, candidate.sourceKey);
-  if (candidate.sourceKey === LEGACY_TANK_KEY && imported.tank.id === candidate.record.tank.id) {
+  // Tank ids are not owner identities. Only the transactional source claim can
+  // establish ownership, including when both tanks use the same starter id.
+  if (candidate.sourceKey === LEGACY_TANK_KEY && await store.legacyMigrationOwner() === accountId) {
     await AsyncStorage.setItem(LEGACY_MIGRATION_OWNER_KEY, accountId);
   }
   return imported;
@@ -414,13 +442,22 @@ export async function markTankSyncFailureSqlite(accountId: string, message: stri
 }
 
 export async function removeUserTankDataSqlite(accountId: string): Promise<void> {
-  // Experiment records and their outbox use the same database and account scope.
-  // Remove them first so a partial account deletion fails closed with tank data retained.
-  await removeUserExperimentDataSqlite(accountId);
+  requireAccountId(accountId);
   const store = await openStore();
-  await store.deleteAccount(accountId);
-  const keys = [legacyAccountKey(accountId)];
-  const migrationOwner = await AsyncStorage.getItem(LEGACY_MIGRATION_OWNER_KEY);
-  if (migrationOwner === accountId) keys.push(LEGACY_TANK_KEY, LEGACY_MIGRATION_OWNER_KEY);
-  await AsyncStorage.multiRemove(keys);
+  const marker = await AsyncStorage.getItem(LEGACY_MIGRATION_OWNER_KEY);
+  const claim = await store.legacyMigrationOwner();
+  const legacyRaw = await AsyncStorage.getItem(LEGACY_TANK_KEY);
+  // Contradictory historic ownership cannot authorize erasing the shared bytes.
+  if (legacyRaw !== null && (claim === accountId || marker === accountId) &&
+      claim !== null && marker !== null && claim !== marker) {
+    throw new MalformedLocalDataError('Legacy migration ownership conflicts. Shared data was retained for recovery review.');
+  }
+  const ownsLegacy = claim === accountId || (claim === null && marker === accountId);
+  await removeUserExperimentDataSqlite(accountId);
+  // Remove scoped legacy copies before deleting the authoritative SQLite row.
+  // If this fails, the SQLite tank and outbox are still intact.
+  await AsyncStorage.removeItem(legacyAccountKey(accountId));
+  if (ownsLegacy) await AsyncStorage.removeItem(LEGACY_TANK_KEY);
+  await store.deleteAccount(accountId, marker);
+  if (marker === accountId) await AsyncStorage.removeItem(LEGACY_MIGRATION_OWNER_KEY);
 }

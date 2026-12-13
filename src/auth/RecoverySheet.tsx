@@ -21,10 +21,12 @@ export function RecoverySheet({ client, onDone }: { client: SupabaseClient; onDo
   };
 
   return <View style={styles.overlay}><View style={styles.sheet}>
-    <Text style={styles.title}>Choose a new password</Text>
+    <Text accessibilityRole="header" style={styles.title}>Choose a new password</Text>
     <Text style={styles.copy}>Your secure email link opened VELYQUA. Enter the new password below.</Text>
-    <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" placeholder="New password" style={styles.input} />
-    <TextInput value={confirm} onChangeText={setConfirm} secureTextEntry autoComplete="new-password" placeholder="Repeat new password" style={styles.input} />
+    <Text style={styles.copy}>New password</Text>
+    <TextInput accessibilityLabel="New password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" placeholder="New password" style={styles.input} />
+    <Text style={styles.copy}>Repeat new password</Text>
+    <TextInput accessibilityLabel="Repeat new password" value={confirm} onChangeText={setConfirm} secureTextEntry autoComplete="new-password" placeholder="Repeat new password" style={styles.input} />
     <Button label={busy ? 'Updating…' : 'Update password'} onPress={update} disabled={busy} />
   </View></View>;
 }

@@ -53,6 +53,7 @@ function mergeById<T extends { id: string }>(left: T[], right: T[], getTime: (it
 }
 
 export function mergeTankSnapshots(local: Tank, cloud: Tank): Tank {
+  if (local.id !== cloud.id) throw new Error('Tank identity mismatch. Sync stopped without merging these snapshots.');
   const localIsNewest = millis(local.updatedAt) >= millis(cloud.updatedAt);
   const newest = localIsNewest ? local : cloud;
   return {

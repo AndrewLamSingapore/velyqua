@@ -9,9 +9,18 @@ function requireAccountId(accountId: string): void {
 }
 
 function parseRecord(raw: string): LocalTankRecord {
-  const value = JSON.parse(raw) as LocalTankRecord;
-  if (value?.schemaVersion !== 2 || !value.tank || !Array.isArray(value.tank.readings) || !Array.isArray(value.tank.activities)) {
-    throw new Error('Stored web tank data does not match the supported schema.');
+  const malformed = () => new Error('Web tank record does not match the supported schema. No replacement was written.');
+  let value: LocalTankRecord;
+  try { value = JSON.parse(raw) as LocalTankRecord; }
+  catch { throw malformed(); }
+  const tank = value?.tank;
+  if (value?.schemaVersion !== 2 || !tank || typeof tank.id !== 'string' || !tank.id.length ||
+      typeof tank.name !== 'string' || !Number.isFinite(tank.volumeLitres) ||
+      !Array.isArray(tank.readings) || !Array.isArray(tank.activities) ||
+      typeof value.localUpdatedAt !== 'string' || !Number.isFinite(Date.parse(value.localUpdatedAt)) ||
+      typeof value.pending !== 'boolean' || (value.lastCloudRevision !== undefined &&
+        (!Number.isInteger(value.lastCloudRevision) || value.lastCloudRevision < 0))) {
+    throw malformed();
   }
   return value;
 }
@@ -19,7 +28,7 @@ function parseRecord(raw: string): LocalTankRecord {
 export async function loadTankRecordSqlite(accountId: string): Promise<LocalTankRecord> {
   requireAccountId(accountId);
   const raw = await AsyncStorage.getItem(accountKey(accountId));
-  if (raw) return parseRecord(raw);
+  if (raw !== null) return parseRecord(raw);
   const starter = createStarterRecord();
   await AsyncStorage.setItem(accountKey(accountId), JSON.stringify(starter));
   return starter;
@@ -31,7 +40,11 @@ export async function saveTankRecordSqlite(
   _options: { enqueue?: boolean; clearOutbox?: boolean } = {}
 ): Promise<void> {
   requireAccountId(accountId);
-  await AsyncStorage.setItem(accountKey(accountId), JSON.stringify(record));
+  const serialized = JSON.stringify(record);
+  parseRecord(serialized);
+  const existing = await AsyncStorage.getItem(accountKey(accountId));
+  if (existing !== null) parseRecord(existing);
+  await AsyncStorage.setItem(accountKey(accountId), serialized);
 }
 
 export async function markTankSyncFailureSqlite(_accountId: string, _message: string): Promise<void> {
