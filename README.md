@@ -294,11 +294,6 @@ VELYQUA is the flagship BUILD project in [Andrew Lam's operations-intelligence p
 
 ## Campaign visual
 
-Repository advertising creative, generated through the bounded Higgsfield
-campaign (batch 2026-10-22, zero retries, under the US$0.03 cap):
-
-![VELYQUA campaign visual](https://github.com/AndrewLamSingapore/velyqua/blob/aa337b644878d489cca5a1fea99a403a1c8088b3/docs/ads/ad-1600x900.png?raw=true)
-
 ## Cinematic experience standard
 
 [Shared Authority cinematic design standard](https://github.com/AndrewLamSingapore/authority-engine/blob/main/docs/CINEMATIC-STANDARD.md) · [Cinematic showcase source](https://github.com/AndrewLamSingapore/authority-engine/blob/main/src/pages/CinematicShowcase.jsx).
