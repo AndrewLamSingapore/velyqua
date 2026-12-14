@@ -15,6 +15,8 @@ describe('account view lifecycle contract', () => {
     expect(tankApp).not.toMatch(/\[client, publicAccess, session/);
   });
   it('checks view activity after network operations before applying results', () => {
+    expect(tankApp).toContain('const activeRef = useRef(false);');
+    expect(tankApp).toContain('useLayoutEffect(() => {\n    activeRef.current = true;');
     expect(tankApp).toContain('activeRef.current = false; resyncRef.current = false;');
     expect(tankApp).toContain('await syncTankRecordWithRetry(client, accountId, startedWith);\n      if (!activeRef.current) return;');
     expect(tankApp).toContain('clearOutbox: !next.pending\n      });\n      if (!activeRef.current) return;');
