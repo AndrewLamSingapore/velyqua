@@ -231,3 +231,23 @@ describe('breathing report chronology', () => {
     expect(assess([closure, report]).state).toBe('all_clear');
   });
 });
+
+describe('missing report chronology', () => {
+  it('retains a missing-fish concern when the original timestamp cannot establish chronology', () => {
+    const missing: Tank['activities'][number] = { id: 'missing-uncertain', type: 'fish_missing', occurredAt: hoursAgo(2) };
+    const found: Tank['activities'][number] = { id: 'found-uncertain', type: 'fish_found', relatedRecordId: missing.id, occurredAt: hoursAgo(1) };
+    for (const occurredAt of ['invalid', hoursAgo(-1)]) {
+      for (const activities of [[{ ...missing, occurredAt }], [{ ...missing, occurredAt }, found]]) {
+        expect(evaluateTank({ ...safeTank, activities })).toMatchObject({
+          state: 'more_information_needed', showMissingHistory: true
+        });
+      }
+    }
+    for (const occurredAt of ['invalid', hoursAgo(-1), hoursAgo(3)]) {
+      expect(evaluateTank({ ...safeTank, activities: [missing, { ...found, occurredAt }] })).toMatchObject({
+        state: 'more_information_needed', showMissingHistory: true
+      });
+    }
+    expect(evaluateTank({ ...safeTank, activities: [missing, found] }).state).toBe('all_clear');
+  });
+});

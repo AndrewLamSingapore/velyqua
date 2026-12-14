@@ -43,11 +43,19 @@ export function activeBreathingReports(tank: Tank) {
 
 /** Preserve open cases until a dated, linked keeper outcome closes that specific case. */
 export function activeMissingReports(tank: Tank) {
-  return tank.activities.filter(item => item.type === 'fish_missing' &&
-    Number.isFinite(Date.parse(item.occurredAt)) && ageHours(item.occurredAt) >= 0 &&
-    !tank.activities.some(outcome => (outcome.type === 'fish_found' || outcome.type === 'livestock_loss') &&
-      outcome.relatedRecordId === item.id && Number.isFinite(Date.parse(outcome.occurredAt)) &&
-      ageHours(outcome.occurredAt) >= 0 && Date.parse(outcome.occurredAt) >= Date.parse(item.occurredAt)));
+  const now = Date.now();
+  return tank.activities.filter(item => {
+    if (item.type !== 'fish_missing') return false;
+    const observed = Date.parse(item.occurredAt);
+    // Uncertain chronology cannot establish that the missing fish was found.
+    if (!Number.isFinite(observed) || observed > now) return true;
+    return !tank.activities.some(outcome => {
+      if ((outcome.type !== 'fish_found' && outcome.type !== 'livestock_loss') ||
+          outcome.relatedRecordId !== item.id) return false;
+      const closed = Date.parse(outcome.occurredAt);
+      return Number.isFinite(closed) && closed >= observed && closed <= now;
+    });
+  });
 }
 
 export function evaluateTank(tank: Tank): Recommendation {
