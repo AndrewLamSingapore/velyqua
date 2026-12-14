@@ -125,6 +125,14 @@ export async function syncTankRecordWithRetry(
     if (!isRevisionConflict(error)) throw error;
     const cloud = await fetchCloudTank(client, userId, local.tank.id);
     if (!cloud) return syncTankRecord(client, userId, local);
+    // A concurrent first upload may establish the owner's real cloud tank.
+    // A fresh, untouched starter must never merge its sample data into it.
+    if (local.starter === true && local.lastCloudRevision === undefined) {
+      return {
+        record: markTankSynced(local, cloud.payload, cloud.revision, cloud.client_updated_at),
+        direction: 'downloaded'
+      };
+    }
     const merged = mergeTankSnapshots(local.tank, cloud.payload);
     return {
       record: await uploadMerged(client, local, cloud, merged, new Date().toISOString()),
