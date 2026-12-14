@@ -7,7 +7,7 @@ import {
   SqlExecutor,
   SqlitePort
 } from './sqliteTankStore';
-import { LocalTankRecord } from './tankStore';
+import { createStarterRecord, LocalTankRecord } from './tankStore';
 
 const accountRecord = (accountId: string, updatedAt = '2026-08-26T00:00:00.000Z'): LocalTankRecord => ({
   schemaVersion: 2,
@@ -183,6 +183,9 @@ describe('SQLite account store reconstruction', () => {
     expect(first.tank.name).toBe('owner-a tank');
     expect(second.tank.name).not.toBe('owner-a tank');
     expect(second.starter).toBe(true);
+    expect(second.tank.name).toBe('My aquarium');
+    expect(second.tank.volumeLitres).toBeNull();
+    expect(second.tank.activities).toEqual([]);
   });
 
   it('deletes only the requested account scope', async () => {
@@ -205,4 +208,17 @@ describe('SQLite account store reconstruction', () => {
     expect(db.failures.get('owner-a')).toEqual({ attempts: 1, message: 'network unavailable' });
     expect(db.failures.has('owner-b')).toBe(false);
   });
+});
+
+it('persists and reloads an independent empty customer record without invented measurements', async () => {
+  const store = new AccountSqliteStore(new FakeSqlite());
+  const starter = createStarterRecord();
+  await store.importInitial('new-customer', starter);
+  const stored = await store.load('new-customer');
+  expect(stored?.tank).toEqual(starter.tank);
+  expect(stored?.tank.profile).toBe('unknown');
+  expect(stored?.tank.volumeLitres).toBeNull();
+  expect(stored?.tank.readings).toEqual([]);
+  expect(stored?.tank.activities).toEqual([]);
+  expect(stored?.tank.location).toBeUndefined();
 });
