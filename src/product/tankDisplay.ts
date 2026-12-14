@@ -1,6 +1,7 @@
 import type { Tank } from '../domain/types';
 
-const profileLabels: Record<Tank['profile'], string> = {
+export const profileLabels: Record<Tank['profile'], string> = {
+  unknown: 'Profile not recorded',
   community: 'Freshwater community',
   planted_community: 'Planted freshwater community',
   planted_low_tech: 'Low-tech planted aquarium',
@@ -23,4 +24,10 @@ export function readingAgeLabel(value?: string, now = Date.now()): string {
   if (minutes < 1) return 'Just now';
   if (minutes < 60) return `${minutes} min ago`;
   return `${Math.floor(minutes / 60)} hr ago`;
+}
+
+export function tankVolumeLabel(tank: Pick<Tank, 'volumeLitres' | 'volumeBasis'>): string {
+  if (tank.volumeLitres === null || !Number.isFinite(tank.volumeLitres) || tank.volumeLitres <= 0) return 'Volume unknown';
+  if (tank.volumeBasis === 'gross_external_estimate') return `~${tank.volumeLitres} L gross`;
+  return `${tank.volumeBasis === 'confirmed_fill_volume' ? '' : '~'}${tank.volumeLitres} L`;
 }
