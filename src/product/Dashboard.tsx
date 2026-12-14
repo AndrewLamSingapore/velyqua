@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { activeBreathingReports, activeMissingReports, evaluateTank } from '../domain/decisionEngine';
 import { Tank } from '../domain/types';
+import { tankIdentityLabel, readingAgeLabel } from './tankDisplay';
 import { CreatorConnection } from './CreatorConnection';
 import { PublicProofExperience } from './PublicProofExperience';
 import { AmmoniaIntelligencePreview } from './AmmoniaIntelligencePreview';
@@ -27,14 +28,6 @@ const commissionedNode = {
   firmware: 'commissioning-v2',
   evidence: 'Terminal commissioning passed · 17,796 / 17,796 records · zero drops'
 };
-
-function ageLabel(value?: string) {
-  if (!value) return 'No physical reading yet';
-  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60_000));
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  return `${Math.floor(minutes / 60)} hr ago`;
-}
 
 function Panel({ children, tone = 'plain' }: React.PropsWithChildren<{ tone?: 'plain' | 'aqua' | 'dark' | 'amber' }>) {
   return <View style={[styles.panel, tone === 'aqua' && styles.panelAqua, tone === 'dark' && styles.panelDark, tone === 'amber' && styles.panelAmber]}>{children}</View>;
@@ -80,15 +73,13 @@ function Home({ tank, onQuickUpdate, publicAccess, onHistory }: { onHistory: () 
     <AmmoniaIntelligencePreview />
     <Text style={styles.sectionTitle}>At a glance</Text>
     <View style={styles.metricGrid}>
-      <Metric label="WATER" value={latest ? `${latest.value} ${latest.unit}` : '—'} note={latest ? `${latest.parameter} · ${ageLabel(latest.observedAt)}` : 'No physical readings'} muted={!latest} />
+      <Metric label="WATER" value={latest ? `${latest.value} ${latest.unit}` : '—'} note={latest ? `${latest.parameter} · ${readingAgeLabel(latest.observedAt)}` : 'No physical readings'} muted={!latest} />
       <Metric label="WATER TESTS" value={String(tank.readings.length)} note="Your recorded measurements" />
       <Metric label="CARE HISTORY" value={String(tank.activities.length)} note="Actions and observations" />
       <Metric label="SENSOR ALERTS" value="Not assessed" note="No admitted physical telemetry" muted />
     </View>
     <Text style={styles.sectionTitle}>Aquarium</Text>
-    <Panel tone="aqua"><View style={styles.between}><View><Text style={styles.panelTitle}>{tank.name}</Text><Text style={styles.panelBody}>Planted freshwater community · Singapore</Text></View><Text style={styles.volume}>~{tank.volumeLitres} L</Text></View><View style={styles.factRow}><Text style={styles.fact}>{tank.livestock?.filter(x => x.status === 'active').length ?? 0} livestock groups</Text><Text style={styles.fact}>{tank.activities.length} care events</Text><Text style={styles.fact}>{tank.readings.length} readings</Text></View></Panel>
-    <Text style={styles.sectionTitle}>Today</Text>
-    <Panel><Text style={styles.panelTitle}>{recommendation.title}</Text><Text style={styles.panelBody}>{recommendation.reason}</Text><Text style={styles.quiet}>VELYQUA does not reward unnecessary intervention.</Text></Panel>
+    <Panel tone="aqua"><View style={styles.between}><View><Text style={styles.panelTitle}>{tank.name}</Text><Text style={styles.panelBody}>{tankIdentityLabel(tank)}</Text></View><Text style={styles.volume}>~{tank.volumeLitres} L</Text></View><View style={styles.factRow}><Text style={styles.fact}>{tank.livestock?.filter(x => x.status === 'active').length ?? 0} livestock groups</Text><Text style={styles.fact}>{tank.activities.length} care events</Text><Text style={styles.fact}>{tank.readings.length} readings</Text></View></Panel>
   </>;
 }
 
@@ -101,7 +92,7 @@ function Live({ tank }: { tank: Tank }) {
       {['Temperature', 'pH', 'Ammonia', 'Nitrite', 'Nitrate', 'Dissolved oxygen'].map((label) => {
         const key = label.toLowerCase().replace(' ', '_');
         const reading = readings.find(item => item.parameter === key);
-        return <Metric key={label} label={label.toUpperCase()} value={reading ? `${reading.value} ${reading.unit}` : '—'} note={reading ? `Manual · ${ageLabel(reading.observedAt)}` : 'No physical reading'} muted={!reading} />;
+        return <Metric key={label} label={label.toUpperCase()} value={reading ? `${reading.value} ${reading.unit}` : '—'} note={reading ? `Manual · ${readingAgeLabel(reading.observedAt)}` : 'No physical reading'} muted={!reading} />;
       })}
     </View>
     <Text style={styles.sectionTitle}>Telemetry path</Text>
