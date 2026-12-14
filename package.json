@@ -22,7 +22,7 @@
     "@react-native-community/netinfo": "^12.0.1",
     "@supabase/supabase-js": "2.120.0",
     "expo": "~57.0.23",
-    "expo-auth-session": "~57.0.12",
+    "expo-auth-session": "~58.0.20",
     "expo-file-system": "~57.0.2",
     "expo-linking": "~57.0.12",
     "expo-secure-store": "~57.0.4",
