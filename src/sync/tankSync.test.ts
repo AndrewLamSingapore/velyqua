@@ -18,14 +18,22 @@ const local = (): LocalTankRecord => ({
   pending: true
 });
 
-function clientWithCloud(row: unknown) {
+function cloudRow() {
+  return {
+    id: 'tank-1', user_id: 'owner-1', payload: local().tank,
+    client_updated_at: '2026-08-13T10:00:00.000Z', revision: 1,
+    updated_at: '2026-08-13T10:00:00.000Z'
+  };
+}
+
+function clientWithCloud(row: unknown, receipt: unknown = cloudRow()) {
   const maybeSingle = vi.fn().mockResolvedValue({ data: row, error: null });
   const eq2 = vi.fn().mockReturnValue({ maybeSingle });
   const eq1 = vi.fn().mockReturnValue({ eq: eq2 });
   const select = vi.fn().mockReturnValue({ eq: eq1 });
   const from = vi.fn().mockReturnValue({ select });
   const single = vi.fn().mockResolvedValue({
-    data: { payload: local().tank, client_updated_at: '2026-08-13T10:00:00.000Z', revision: 1 },
+    data: receipt,
     error: null
   });
   const rpc = vi.fn().mockReturnValue({ single });
@@ -89,7 +97,7 @@ describe('syncTankRecord', () => {
     const single = vi.fn()
       .mockResolvedValueOnce({ data: null, error: { code: '40001', message: 'Cloud record changed' } })
       .mockImplementationOnce(() => Promise.resolve({
-        data: { payload: competingTank, client_updated_at: '2026-08-13T10:31:00.000Z', revision: 3 },
+        data: { ...cloudRow(), payload: competingTank, client_updated_at: '2026-08-13T10:31:00.000Z', revision: 3 },
         error: null
       }));
     const rpc = vi.fn().mockReturnValue({ single });
@@ -144,4 +152,41 @@ it('downloads the winning cloud record after concurrent first-device creation wi
   expect(outcome.record.pending).toBe(false);
   expect(outcome.record.starter).toBe(false);
   expect(rpc).toHaveBeenCalledTimes(1);
+});
+
+
+describe('cloud response scope and revision', () => {
+  it('rejects cross-owner, wrong tank, malformed payload and invalid revision before any write', async () => {
+    const valid = cloudRow();
+    for (const row of [
+      { ...valid, user_id: 'owner-2' },
+      { ...valid, id: 'different-tank' },
+      { ...valid, payload: { ...valid.payload, id: 'different-tank' } },
+      { ...valid, payload: null },
+      { ...valid, revision: 0 },
+      { ...valid, revision: 1.5 },
+      { ...valid, client_updated_at: 'invalid' }
+    ]) {
+      const { client, rpc } = clientWithCloud(row);
+      const record = local();
+      await expect(syncTankRecord(client, 'owner-1', record)).rejects.toThrow('Local history retained');
+      expect(rpc).not.toHaveBeenCalled();
+      expect(record.pending).toBe(true);
+      expect(record.tank.name).toBe('River');
+    }
+  });
+
+  it('does not mark a mismatched write receipt as synchronized', async () => {
+    const valid = cloudRow();
+    for (const receipt of [null, { ...valid, user_id: 'owner-2' },
+      { ...valid, payload: { ...valid.payload, id: 'different-tank' } },
+      { ...valid, revision: 2 }]) {
+      const { client, rpc } = clientWithCloud(null, receipt);
+      const record = local();
+      await expect(syncTankRecord(client, 'owner-1', record)).rejects.toThrow('Local history retained');
+      expect(rpc).toHaveBeenCalledOnce();
+      expect(record.pending).toBe(true);
+      expect(record.lastCloudRevision).toBeUndefined();
+    }
+  });
 });

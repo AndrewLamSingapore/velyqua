@@ -2,6 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { Tank } from '../domain/types';
 import { LocalTankRecord, markTankSynced } from '../storage/tankStore';
 import { mergeTankSnapshots } from './merge';
+import { isRecord, isTank } from '../storage/localTankValidation';
 
 type CloudTankRow = {
   id: string;
@@ -17,6 +18,18 @@ export type SyncOutcome = {
   direction: 'uploaded' | 'downloaded' | 'merged' | 'unchanged';
 };
 
+/** Validate server responses before changing the durable local record. RLS remains authoritative. */
+function checkedCloudRow(value: unknown, ownerId: string, tankId: string): CloudTankRow {
+  if (!isRecord(value) || value.user_id !== ownerId || value.id !== tankId
+    || !isTank(value.payload) || value.payload.id !== tankId
+    || typeof value.client_updated_at !== 'string' || !Number.isFinite(Date.parse(value.client_updated_at))
+    || typeof value.updated_at !== 'string' || !Number.isFinite(Date.parse(value.updated_at))
+    || typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision) || value.revision < 1) {
+    throw new Error('Cloud record identity or revision could not be verified. Local history retained.');
+  }
+  return value as CloudTankRow;
+}
+
 async function fetchCloudTank(client: SupabaseClient, userId: string, tankId: string): Promise<CloudTankRow | null> {
   const { data, error } = await client
     .from('tank_documents')
@@ -25,11 +38,12 @@ async function fetchCloudTank(client: SupabaseClient, userId: string, tankId: st
     .eq('id', tankId)
     .maybeSingle();
   if (error) throw error;
-  return data as CloudTankRow | null;
+  return data === null ? null : checkedCloudRow(data, userId, tankId);
 }
 
 async function upload(
   client: SupabaseClient,
+  userId: string,
   record: LocalTankRecord,
   tank: Tank,
   clientUpdatedAt: string
@@ -44,19 +58,23 @@ async function upload(
     })
     .single();
   if (error) throw error;
-  const saved = data as Pick<CloudTankRow, 'payload' | 'client_updated_at' | 'revision'>;
+  const saved = checkedCloudRow(data, userId, tank.id);
+  if (saved.revision !== expectedRevision + 1) {
+    throw new Error('Cloud write revision could not be verified. Local history retained.');
+  }
   return markTankSynced(record, saved.payload, saved.revision, saved.client_updated_at);
 }
 
 async function uploadMerged(
   client: SupabaseClient,
+  userId: string,
   record: LocalTankRecord,
   cloud: CloudTankRow,
   merged: Tank,
   clientUpdatedAt: string
 ): Promise<LocalTankRecord> {
   const withCloudRevision = { ...record, lastCloudRevision: cloud.revision };
-  return upload(client, withCloudRevision, merged, clientUpdatedAt);
+  return upload(client, userId, withCloudRevision, merged, clientUpdatedAt);
 }
 
 export async function syncTankRecord(
@@ -67,7 +85,7 @@ export async function syncTankRecord(
   const cloud = await fetchCloudTank(client, userId, local.tank.id);
   if (!cloud) {
     const tank = { ...local.tank, updatedAt: local.localUpdatedAt };
-    return { record: await upload(client, local, tank, local.localUpdatedAt), direction: 'uploaded' };
+    return { record: await upload(client, userId, local, tank, local.localUpdatedAt), direction: 'uploaded' };
   }
 
   // A newly installed device begins with sample data. If the owner already has
@@ -84,7 +102,7 @@ export async function syncTankRecord(
     const merged = mergeTankSnapshots(local.tank, cloud.payload);
     const now = new Date().toISOString();
     return {
-      record: await uploadMerged(client, local, cloud, merged, now),
+      record: await uploadMerged(client, userId, local, cloud, merged, now),
       direction: 'merged'
     };
   }
@@ -92,7 +110,7 @@ export async function syncTankRecord(
   if (local.pending) {
     const tank = { ...local.tank, updatedAt: local.localUpdatedAt };
     return {
-      record: await upload(client, { ...local, lastCloudRevision: cloud.revision }, tank, local.localUpdatedAt),
+      record: await upload(client, userId, { ...local, lastCloudRevision: cloud.revision }, tank, local.localUpdatedAt),
       direction: 'uploaded'
     };
   }
@@ -135,7 +153,7 @@ export async function syncTankRecordWithRetry(
     }
     const merged = mergeTankSnapshots(local.tank, cloud.payload);
     return {
-      record: await uploadMerged(client, local, cloud, merged, new Date().toISOString()),
+      record: await uploadMerged(client, userId, local, cloud, merged, new Date().toISOString()),
       direction: 'merged'
     };
   }
