@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -156,9 +156,10 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   const syncingRef = useRef(false);
   const resyncRef = useRef(false);
   const primeSyncingRef = useRef(false);
-  const activeRef = useRef(true);
+  const activeRef = useRef(false);
 
-  useEffect(() => {
+  // Fence callbacks at the account-view commit boundary, before passive cleanup.
+  useLayoutEffect(() => {
     activeRef.current = true;
     return () => { activeRef.current = false; resyncRef.current = false; };
   }, []);
