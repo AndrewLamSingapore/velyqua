@@ -25,12 +25,6 @@ VELYQUA helps aquarium keepers record water tests and observations, track care h
 
 > **Reconstruction provenance:** `main` contains the clean-room reconstruction of selected 0.6 capabilities from `main@8ed08da`; the package version remains `0.4.0`, not a verified 0.6 release. It is not a recovery of the unavailable historical checkpoint `9c224ec`, and it does not close any external release gate. See [`RECONSTRUCTION_NOTICE.md`](RECONSTRUCTION_NOTICE.md).
 
-## Public verification pathway
-
-[Portfolio public Trust Centre](https://authority-engine-app.vercel.app/about#trust) · [Dated public browser audit history](https://github.com/AndrewLamSingapore/authority-engine/actions/workflows/live-public-browser-evidence.yml) · [Ecosystem evidence profile](https://github.com/AndrewLamSingapore).
-
-Authority Engine's [browser audit pipeline](https://github.com/AndrewLamSingapore/authority-engine/pull/181) checks its own public surface. This project's current deployment and CI require separate verification.
-
 ## How it works — public engine and evidence
 
 **Manual-first aquarium intelligence — local records, explainable care rules, sync and water-change estimates; sensing and AI research.**
