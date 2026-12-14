@@ -10,6 +10,8 @@
 
 > **洞察微澜，守护水境。**
 > *Detect subtle change. Safeguard the water environment.*
+**Intelligence for living water.**
+
 > 简体中文：[README.zh-CN.md](README.zh-CN.md)
 
 ## First-time visitor

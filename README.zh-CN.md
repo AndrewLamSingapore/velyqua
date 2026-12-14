@@ -8,6 +8,8 @@
 
 <h3 align="center">维澜</h3>
 
+**活水智能。**
+
 > English: [README.md](README.md)
 
 ## 初次访问
