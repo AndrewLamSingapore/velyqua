@@ -118,3 +118,30 @@ it('does not upload or mark a divergent equal-time record as synced', async () =
   expect(rpc).not.toHaveBeenCalled();
   expect(record.pending).toBe(true);
 });
+
+it('downloads the winning cloud record after concurrent first-device creation without merging starter data', async () => {
+  const starter = { ...local(), starter: true };
+  starter.tank.activities = [{ id: 'starter-only', type: 'observation', occurredAt: starter.localUpdatedAt }];
+  const cloudTank = { ...starter.tank, name: 'Real owner aquarium',
+    activities: [{ id: 'owner-only', type: 'observation' as const, occurredAt: starter.localUpdatedAt }] };
+  const maybeSingle = vi.fn()
+    .mockResolvedValueOnce({ data: null, error: null })
+    .mockResolvedValueOnce({ data: {
+      id: starter.tank.id, user_id: 'owner-1', payload: cloudTank,
+      client_updated_at: starter.localUpdatedAt, revision: 1, updated_at: starter.localUpdatedAt
+    }, error: null });
+  const eq2 = vi.fn().mockReturnValue({ maybeSingle });
+  const eq1 = vi.fn().mockReturnValue({ eq: eq2 });
+  const select = vi.fn().mockReturnValue({ eq: eq1 });
+  const from = vi.fn().mockReturnValue({ select });
+  const single = vi.fn().mockResolvedValue({ data: null, error: { code: '40001', message: 'Cloud record changed' } });
+  const rpc = vi.fn().mockReturnValue({ single });
+  const outcome = await (await import('./tankSync')).syncTankRecordWithRetry(
+    { from, rpc } as unknown as SupabaseClient, 'owner-1', starter
+  );
+  expect(outcome.direction).toBe('downloaded');
+  expect(outcome.record.tank).toEqual(cloudTank);
+  expect(outcome.record.pending).toBe(false);
+  expect(outcome.record.starter).toBe(false);
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
