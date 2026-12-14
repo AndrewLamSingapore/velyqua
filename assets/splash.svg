@@ -1,12 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
-  <title id="title">VELYQUA 维澜</title>
-  <rect width="1024" height="1024" fill="#F4F8F8"/>
-  <g transform="translate(337 150) scale(.35)">
-    <path d="M164 258h184l164 394 164-394h184L594 804H430Z" fill="#062A4E"/>
-    <path d="M302 716c70-92 111-176 123-253 11-70 1-138-31-205h110c29 81 34 158 16 231-20 82-69 172-147 271Z" fill="#00BFC7"/>
-    <path d="M420 758c71-89 115-171 132-245 16-70 13-137-11-202h102c21 78 19 151-5 220-27 78-78 161-154 249Z" fill="#62DED9"/>
-    <circle cx="624" cy="212" r="52" fill="#A5E9E5"/>
-  </g>
-  <text x="512" y="610" font-family="Arial, sans-serif" font-size="76" font-weight="800" text-anchor="middle" fill="#062A4E" letter-spacing="11">VELYQUA</text>
-  <text x="512" y="690" font-family="Arial, sans-serif" font-size="25" text-anchor="middle" fill="#477083" letter-spacing="3">SENSE CHANGE · SAFEGUARD WATER</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title"><title id="title">VELYQUA</title><rect width="1024" height="1024" fill="#fff"/><g transform="translate(352 250) scale(3.2)"><g fill="#101217"><path d="M8 43C24 20 42 14 58 25c14 10 23 14 34 6C78 49 64 51 49 40 34 30 23 33 8 43Z"/><path d="M10 61c14-19 28-23 43-13 15 11 26 11 35 2C77 70 61 75 45 64 31 54 23 55 10 61Z"/></g></g><text x="512" y="624" font-family="Arimo,Arial,sans-serif" font-size="80" font-weight="700" text-anchor="middle" fill="#101217">VELYQUA</text></svg>
