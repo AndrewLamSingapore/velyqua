@@ -1,9 +1,5 @@
 [![VELYQUA —— 洞察微澜。提出更好的问题。](docs/repository-banner.svg)](https://velyqua.vercel.app/)
 
-<p align="center">
-  <img src="assets/icon.svg" width="180" alt="VELYQUA 维澜 标志">
-</p>
-
 <h1 align="center">VELYQUA</h1>
 
 <h3 align="center">维澜</h3>
