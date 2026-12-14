@@ -26,13 +26,13 @@
       "package": "com.andrewlamsingapore.velyqua",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0B2748"
+        "backgroundColor": "#FFFFFF"
       }
     },
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F4F8F8"
+      "backgroundColor": "#FFFFFF"
     },
     "plugins": [
       "expo-secure-store"
