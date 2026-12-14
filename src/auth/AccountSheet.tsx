@@ -4,6 +4,7 @@ import { Session, SupabaseClient } from '@supabase/supabase-js';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Button } from '../components';
+import { completeAccountDeletion } from './accountDeletion';
 import { PRIVACY_POLICY_URL } from '../legal';
 import { exportExperimentDataSqlite } from '../storage/sqliteExperimentStore';
 import { loadTankRecordSqlite, removeUserTankDataSqlite } from '../storage/sqliteTankStore';
@@ -29,22 +30,33 @@ export function AccountSheet({
 
   const signOut = async () => {
     setBusy(true);
-    const { error } = await client.auth.signOut();
-    setBusy(false);
-    if (error) Alert.alert('Could not sign out', error.message);
+    try {
+      const { error } = await client.auth.signOut();
+      if (error) throw error;
+    } catch (error) {
+      Alert.alert('Could not sign out', messageFor(error));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const deleteAccount = async () => {
     if (confirmation !== 'DELETE') return Alert.alert('Confirmation needed', 'Type DELETE exactly first.');
     setBusy(true);
     try {
-      const { error } = await client.functions.invoke('delete-account', { body: { confirmation: 'DELETE' } });
-      if (error) throw error;
-      await removeUserTankDataSqlite(session.user.id);
-      await client.auth.signOut({ scope: 'local' });
-      Alert.alert('Account deleted', 'Your VELYQUA account and cloud tank records have been removed.');
+      const result = await completeAccountDeletion({
+        request: () => client.functions.invoke('delete-account', { body: { confirmation: 'DELETE' } }),
+        removeLocal: () => removeUserTankDataSqlite(session.user.id),
+        signOut: () => client.auth.signOut({ scope: 'local' })
+      });
+      if (result.localDataRemoved && result.signedOut) {
+        Alert.alert('Account deleted', 'Your VELYQUA account and local records have been removed from this device.');
+      } else {
+        const pending = [!result.localDataRemoved && 'local record removal', !result.signedOut && 'local sign-out'].filter(Boolean).join(' and ');
+        Alert.alert('Cloud account deleted', `The server confirmed deletion, but ${pending} could not be confirmed. Data may remain on this device. Contact support before sharing it with another person.`);
+      }
     } catch (error) {
-      Alert.alert('Could not delete account', messageFor(error));
+      Alert.alert('Account deletion not confirmed', messageFor(error));
     } finally {
       setBusy(false);
     }
