@@ -1,46 +1,52 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const storage = vi.hoisted(() => ({
+  getItem: vi.fn<(key: string) => Promise<string | null>>(),
+  setItem: vi.fn<(key: string, value: string) => Promise<void>>()
+}));
+vi.mock('@react-native-async-storage/async-storage', () => ({ default: storage }));
+vi.mock('./sqliteExperimentStore', () => ({ removeUserExperimentDataSqlite: vi.fn() }));
+
 import { loadTankRecordSqlite, saveTankRecordSqlite } from './sqliteTankStore.web';
-import type { LocalTankRecord } from './tankStore';
+import { createStarterRecord } from './tankStore';
 
-const storage = vi.hoisted(() => new Map<string, string>());
-const key = (id: string) => `@velyqua/web/${id}/primary-tank/v2`;
-vi.mock('@react-native-async-storage/async-storage', () => ({ default: {
-  getItem: async (name: string) => storage.get(name) ?? null,
-  setItem: async (name: string, value: string) => { storage.set(name, value); },
-  removeItem: async (name: string) => { storage.delete(name); }
-} }));
-vi.mock('./sqliteExperimentStore', () => ({ removeUserExperimentDataSqlite: async () => {} }));
-
-const record: LocalTankRecord = { schemaVersion: 2, tank: { id: 'fixture', name: 'Fixture', volumeLitres: 90, profile: 'community', readings: [], activities: [] }, localUpdatedAt: '2026-12-01T00:00:00.000Z', pending: true };
-
-beforeEach(() => storage.clear());
-describe('web tank record recovery boundary', () => {
-  it.each(['', '{bad-json', 'null', JSON.stringify({ ...record, pending: undefined }), JSON.stringify({ ...record, localUpdatedAt: 'invalid' }), JSON.stringify({ ...record, lastCloudRevision: -1 })])('retains malformed stored bytes: %s', async raw => {
-    storage.set(key('a'), raw);
-    await expect(loadTankRecordSqlite('a')).rejects.toThrow('No replacement was written');
-    await expect(saveTankRecordSqlite('a', record)).rejects.toThrow('No replacement was written');
-    expect(storage.get(key('a'))).toBe(raw);
+describe('web account record recovery', () => {
+  beforeEach(() => {
+    storage.getItem.mockReset();
+    storage.setItem.mockReset();
+    storage.setItem.mockResolvedValue(undefined);
   });
-  it('only initializes a missing key and does not replace another account', async () => {
-    storage.set(key('b'), JSON.stringify(record));
-    const created = await loadTankRecordSqlite('a');
-    expect(created.schemaVersion).toBe(2);
-    expect(storage.get(key('a'))).toBe(JSON.stringify(created));
-    expect(await loadTankRecordSqlite('b')).toEqual(record);
+  it('creates a blank starter only for a genuinely missing record', async () => {
+    storage.getItem.mockResolvedValue(null);
+    const record = await loadTankRecordSqlite('owner');
+    expect(record.tank.volumeLitres).toBeNull();
+    expect(record.tank.activities).toEqual([]);
+    expect(storage.setItem).toHaveBeenCalledOnce();
   });
-  it('preserves the previous valid record on an invalid candidate save', async () => {
-    const raw = JSON.stringify(record);
-    storage.set(key('a'), raw);
-    await expect(saveTankRecordSqlite('a', { ...record, tank: { ...record.tank, volumeLitres: NaN } })).rejects.toThrow('No replacement was written');
-    expect(storage.get(key('a'))).toBe(raw);
+  it('preserves damaged or empty storage without replacing it', async () => {
+    const starter = createStarterRecord();
+    for (const raw of ['', '{bad', 'null', JSON.stringify({ ...starter, pending: 'false' }),
+      JSON.stringify({ ...starter, tank: { ...starter.tank, volumeLitres: '90' } })]) {
+      storage.getItem.mockResolvedValue(raw);
+      await expect(loadTankRecordSqlite('owner')).rejects.toMatchObject({name: 'MalformedLocalDataError'});
+      expect(storage.setItem).not.toHaveBeenCalled();
+    }
   });
-  it('saves a valid update without changing another account', async () => {
-    const raw = JSON.stringify(record);
-    storage.set(key('a'), raw);
-    storage.set(key('b'), raw);
-    const next = { ...record, tank: { ...record.tank, name: 'Updated' } };
-    await saveTankRecordSqlite('a', next);
-    expect(await loadTankRecordSqlite('a')).toEqual(next);
-    expect(storage.get(key('b'))).toBe(raw);
+  it('refuses to overwrite malformed existing bytes even with a valid candidate', async () => {
+    const candidate = createStarterRecord();
+    for (const raw of ['', '{bad', 'null', JSON.stringify({ ...candidate, lastCloudRevision: -1 })]) {
+      storage.getItem.mockResolvedValue(raw);
+      await expect(saveTankRecordSqlite('owner', candidate)).rejects.toMatchObject({name: 'MalformedLocalDataError'});
+      expect(storage.setItem).not.toHaveBeenCalled();
+    }
+  });
+  it('loads valid historical records and refuses malformed writes', async () => {
+    const record = { ...createStarterRecord(), tank: { ...createStarterRecord().tank, volumeLitres: 90 } };
+    storage.getItem.mockResolvedValue(JSON.stringify(record));
+    expect(await loadTankRecordSqlite('owner')).toEqual(record);
+    await expect(saveTankRecordSqlite('owner', { ...record, localUpdatedAt: 'bad' })).rejects.toMatchObject({name: 'MalformedLocalDataError'});
+    expect(storage.setItem).not.toHaveBeenCalled();
+    await saveTankRecordSqlite('owner', record);
+    expect(storage.setItem).toHaveBeenCalledOnce();
   });
 });

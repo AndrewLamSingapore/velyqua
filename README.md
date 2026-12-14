@@ -1,15 +1,13 @@
 [![VELYQUA — Observe subtle change. Ask better questions.](docs/repository-banner.svg)](https://velyqua.vercel.app/)
 
-<p align="center">
-  <img src="assets/icon.svg" width="180" alt="VELYQUA 维澜 logo">
-</p>
-
 <h1 align="center">VELYQUA</h1>
 
 <h3 align="center">维澜</h3>
 
 > **洞察微澜，守护水境。**
 > *Detect subtle change. Safeguard the water environment.*
+**Intelligence for living water.**
+
 > 简体中文：[README.zh-CN.md](README.zh-CN.md)
 
 ## First-time visitor
@@ -23,13 +21,7 @@ VELYQUA helps aquarium keepers record water tests and observations, track care h
 [Browse the complete portfolio](https://github.com/AndrewLamSingapore#selected-projects).
 
 
-> **Reconstruction provenance:** `main` contains the clean-room 0.6 capability reconstruction created from `main@8ed08da`. It is not a recovery of the unavailable historical checkpoint `9c224ec`, and it does not close any external release gate. See [`RECONSTRUCTION_NOTICE.md`](RECONSTRUCTION_NOTICE.md).
-
-## Public verification pathway
-
-[Portfolio public Trust Centre](https://authority-engine-app.vercel.app/about#trust) · [Dated public browser audit history](https://github.com/AndrewLamSingapore/authority-engine/actions/workflows/live-public-browser-evidence.yml) · [Ecosystem evidence profile](https://github.com/AndrewLamSingapore).
-
-Authority Engine's [browser audit pipeline](https://github.com/AndrewLamSingapore/authority-engine/pull/181) checks its own public surface. This project's current deployment and CI require separate verification.
+> **Reconstruction provenance:** `main` contains the clean-room reconstruction of selected 0.6 capabilities from `main@8ed08da`; the package version remains `0.4.0`, not a verified 0.6 release. It is not a recovery of the unavailable historical checkpoint `9c224ec`, and it does not close any external release gate. See [`RECONSTRUCTION_NOTICE.md`](RECONSTRUCTION_NOTICE.md).
 
 ## How it works — public engine and evidence
 
@@ -103,7 +95,7 @@ A candidate pilot would compare timestamped group-level fish-zone observations w
 
 [**Explore ORQEVIA**](https://authority-engine-app.vercel.app/orqevia) · [**Meet Andrew**](https://authority-engine-app.vercel.app/about) · [**Start a conversation**](https://authority-engine-app.vercel.app/contact?source=velyqua&intent=collaboration)
 
-ORQEVIA’s public walkthrough connects this project to Andrew’s wider work. Public navigation and enquiries do not merge accounts, data or runtime authority. Each product owns its source and domain records. Current operation requires its own deployment and runtime evidence; this README describes source capabilities.
+VELYQUA owns its aquarium records, accounts, sync and release gates. Public portfolio links do not share data or runtime authority.
 
 ### Existing prototype
 

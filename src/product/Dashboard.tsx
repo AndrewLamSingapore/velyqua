@@ -4,11 +4,11 @@ import React, { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { activeBreathingReports, activeMissingReports, evaluateTank } from '../domain/decisionEngine';
 import { Tank } from '../domain/types';
+import { tankIdentityLabel, readingAgeLabel, tankVolumeLabel } from './tankDisplay';
 import { CreatorConnection } from './CreatorConnection';
 import { PublicProofExperience } from './PublicProofExperience';
 import { AmmoniaIntelligencePreview } from './AmmoniaIntelligencePreview';
 import { SITE_URLS } from '../brand/urls';
-import { aquariumContext, readingAgeLabel as ageLabel, volumeDisplay } from './displayEvidence';
 
 type Screen = 'home' | 'live' | 'history' | 'alerts' | 'people' | 'system';
 
@@ -26,7 +26,7 @@ const commissionedNode = {
   displayName: 'Living Water Node',
   hardware: 'FireBeetle 2 ESP32-S3',
   firmware: 'commissioning-v2',
-  evidence: 'Historical synthetic terminal commissioning · 17,796 / 17,796 generated records · zero drops reported; not physical sensing'
+  evidence: 'Historical synthetic terminal test · 17,796 / 17,796 generated records · zero drops reported'
 };
 
 function Panel({ children, tone = 'plain' }: React.PropsWithChildren<{ tone?: 'plain' | 'aqua' | 'dark' | 'amber' }>) {
@@ -45,7 +45,7 @@ function Empty({ title, body }: { title: string; body: string }) {
   return <View style={styles.empty}><Text style={styles.emptyGlyph}>○</Text><Text style={styles.emptyTitle}>{title}</Text><Text style={styles.emptyBody}>{body}</Text></View>;
 }
 
-function Home({ tank, onQuickUpdate, publicAccess, onHistory }: { onHistory: () => void; tank: Tank; onQuickUpdate: () => void; publicAccess: boolean }) {
+function Home({ tank, onQuickUpdate, publicAccess, onHistory, onEditTank }: { onEditTank: () => void; onHistory: () => void; tank: Tank; onQuickUpdate: () => void; publicAccess: boolean }) {
   const recommendation = useMemo(() => evaluateTank(tank), [tank]);
   const latest = tank.readings.filter(item => item.sampleSource !== 'tap').sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
   const state = recommendation.state;
@@ -73,32 +73,31 @@ function Home({ tank, onQuickUpdate, publicAccess, onHistory }: { onHistory: () 
     <AmmoniaIntelligencePreview />
     <Text style={styles.sectionTitle}>At a glance</Text>
     <View style={styles.metricGrid}>
-      <Metric label="WATER" value={latest ? `${latest.value} ${latest.unit}` : '—'} note={latest ? `${latest.parameter} · ${ageLabel(latest.observedAt)}` : 'No recorded water tests'} muted={!latest} />
+      <Metric label="WATER" value={latest ? `${latest.value} ${latest.unit}` : '—'} note={latest ? `${latest.parameter} · ${readingAgeLabel(latest.observedAt)}` : 'No recorded water tests'} muted={!latest} />
       <Metric label="WATER TESTS" value={String(tank.readings.length)} note="Your recorded measurements" />
       <Metric label="CARE HISTORY" value={String(tank.activities.length)} note="Actions and observations" />
       <Metric label="SENSOR ALERTS" value="Not assessed" note="No admitted physical telemetry" muted />
     </View>
     <Text style={styles.sectionTitle}>Aquarium</Text>
-    <Panel tone="aqua"><View style={styles.between}><View><Text style={styles.panelTitle}>{tank.name}</Text><Text style={styles.panelBody}>{aquariumContext(tank)}</Text></View><Text style={styles.volume}>{volumeDisplay(tank).value}</Text></View><Text style={styles.panelBody}>{volumeDisplay(tank).basis}</Text><View style={styles.factRow}><Text style={styles.fact}>{tank.livestock?.filter(x => x.status === 'active').length ?? 0} livestock groups</Text><Text style={styles.fact}>{tank.activities.length} care events</Text><Text style={styles.fact}>{tank.readings.length} readings</Text></View></Panel>
-    <Text style={styles.sectionTitle}>Today</Text>
-    <Panel><Text style={styles.panelTitle}>{recommendation.title}</Text><Text style={styles.panelBody}>{recommendation.reason}</Text><Text style={styles.quiet}>VELYQUA does not reward unnecessary intervention.</Text></Panel>
+    <Pressable accessibilityRole="button" onPress={onEditTank} style={styles.lightButton}><Text style={styles.lightButtonText}>Edit aquarium details</Text></Pressable>
+    <Panel tone="aqua"><View style={styles.between}><View><Text style={styles.panelTitle}>{tank.name}</Text><Text style={styles.panelBody}>{tankIdentityLabel(tank)}</Text></View><Text style={styles.volume}>{tankVolumeLabel(tank)}</Text></View><View style={styles.factRow}><Text style={styles.fact}>{tank.livestock?.filter(x => x.status === 'active').length ?? 0} livestock groups</Text><Text style={styles.fact}>{tank.activities.length} care events</Text><Text style={styles.fact}>{tank.readings.length} readings</Text></View></Panel>
   </>;
 }
 
 function Live({ tank }: { tank: Tank }) {
   const readings = tank.readings.filter(item => item.sampleSource !== 'tap').sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt));
   return <>
-    <Text style={styles.kicker}>LIVE WATER</Text><Text accessibilityRole="header" style={styles.hero}>Recorded water tests, with timestamps.</Text><Text style={styles.subhero}>These are stored readings, not a verified live sensor stream. Age is not a quality or safety assessment.</Text>
-    <Panel tone="amber"><View style={styles.between}><View style={styles.grow}><Text style={styles.panelTitle}>Sensors have not been physically commissioned</Text><Text style={styles.panelBody}>The historical ESP32-S3 terminal test used generated data. The physical probes and their readings remain untested.</Text></View><Pill tone="warn">AWAITING SENSORS</Pill></View></Panel>
+    <Text style={styles.kicker}>LIVE WATER</Text><Text accessibilityRole="header" style={styles.hero}>Recorded water tests, with timestamps.</Text><Text style={styles.subhero}>Stored readings, not a verified live sensor stream. Age is not a quality or safety assessment.</Text>
+    <Panel tone="amber"><View style={styles.between}><View style={styles.grow}><Text style={styles.panelTitle}>Sensors have not been physically commissioned</Text><Text style={styles.panelBody}>The historical ESP32-S3 terminal test used generated data. Physical probes remain untested.</Text></View><Pill tone="warn">AWAITING SENSORS</Pill></View></Panel>
     <View style={styles.sensorGrid}>
       {['Temperature', 'pH', 'Ammonia', 'Nitrite', 'Nitrate', 'Dissolved oxygen'].map((label) => {
         const key = label.toLowerCase().replace(' ', '_');
         const reading = readings.find(item => item.parameter === key);
-        return <Metric key={label} label={label.toUpperCase()} value={reading ? `${reading.value} ${reading.unit}` : '—'} note={reading ? `Recorded · ${ageLabel(reading.observedAt)}` : 'No recorded test'} muted={!reading} />;
+        return <Metric key={label} label={label.toUpperCase()} value={reading ? `${reading.value} ${reading.unit}` : '—'} note={reading ? `Recorded · ${readingAgeLabel(reading.observedAt)}` : 'No recorded test'} muted={!reading} />;
       })}
     </View>
     <Text style={styles.sectionTitle}>Telemetry path</Text>
-    <Panel><View style={styles.path}><Text style={styles.pathNode}>SENSOR</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>ESP32</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>VELYQUA</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>HISTORY</Text></View><Text style={styles.panelBody}>Intended telemetry path. The versioned contract defines stream handling; physical end-to-end operation is not established.</Text></Panel>
+    <Panel><View style={styles.path}><Text style={styles.pathNode}>SENSOR</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>ESP32</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>VELYQUA</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>HISTORY</Text></View><Text style={styles.panelBody}>Intended telemetry path. The contract defines stream handling; physical end-to-end operation is not established.</Text></Panel>
   </>;
 }
 
@@ -160,7 +159,7 @@ function People() {
   return <><Text style={styles.kicker}>TRUSTED PEOPLE & DEVICES</Text><Text accessibilityRole="header" style={styles.hero}>Invite once. Stay connected securely.</Text><Text style={styles.subhero}>Sharing access is a planned integration. Your aquarium records keep their existing account boundaries.</Text>
     <Panel tone="amber"><View style={styles.between}><View style={styles.grow}><Text style={styles.panelTitle}>ORQEVIA enrollment integration pending</Text><Text style={styles.panelBody}>Invitations are not available in this release. Account and aquarium data remain under the existing access controls.</Text></View><Pill tone="warn">FAIL CLOSED</Pill></View></Panel>
     <Text style={styles.sectionTitle}>Expected invitation journey</Text><Panel><View style={styles.step}><Text style={styles.stepNumber}>1</Text><View><Text style={styles.stepTitle}>Owner chooses access</Text><Text style={styles.panelBody}>Aquarium, telemetry and care permissions are application-scoped.</Text></View></View><View style={styles.step}><Text style={styles.stepNumber}>2</Text><View><Text style={styles.stepTitle}>One secure invitation</Text><Text style={styles.panelBody}>QR or link has an explicit ACTIVE, USED, EXPIRED or REVOKED state.</Text></View></View><View style={styles.step}><Text style={styles.stepNumber}>3</Text><View><Text style={styles.stepTitle}>Device enrolls once</Text><Text style={styles.panelBody}>The device refreshes sessions without storing a permanent bearer token.</Text></View></View></Panel>
-    <Pressable disabled accessibilityRole="button" accessibilityState={{ disabled: true }} style={styles.disabledButton}><Text style={styles.disabledText}>Invite person · integration pending</Text></Pressable>
+    <Pressable accessibilityState={{ disabled: true }} style={styles.disabledButton}><Text style={styles.disabledText}>Invite person · integration pending</Text></Pressable>
   </>;
 }
 
@@ -172,11 +171,11 @@ function System({ syncLabel }: { syncLabel: string }) {
   </>;
 }
 
-export function ProductDashboard({ tank, syncLabel, publicAccess, onQuickUpdate, onAccount, onResolveMissing }: { tank: Tank; syncLabel: string; publicAccess: boolean; onResolveMissing: ResolveMissing; onQuickUpdate: () => void; onAccount: () => void }) {
+export function ProductDashboard({ tank, syncLabel, publicAccess, onQuickUpdate, onAccount, onResolveMissing, onEditTank }: { onEditTank: () => void; tank: Tank; syncLabel: string; publicAccess: boolean; onResolveMissing: ResolveMissing; onQuickUpdate: () => void; onAccount: () => void }) {
   const [screen, setScreen] = useState<Screen>('home');
   const { width } = useWindowDimensions();
   const desktop = width >= 880;
-  const content = screen === 'home' ? <Home onHistory={() => setScreen('history')} tank={tank} onQuickUpdate={onQuickUpdate} publicAccess={publicAccess} /> : screen === 'live' ? <Live tank={tank} /> : screen === 'history' ? <History tank={tank} onResolveMissing={onResolveMissing} /> : screen === 'alerts' ? <Alerts /> : screen === 'people' ? <People /> : <System syncLabel={syncLabel} />;
+  const content = screen === 'home' ? <Home onEditTank={onEditTank} onHistory={() => setScreen('history')} tank={tank} onQuickUpdate={onQuickUpdate} publicAccess={publicAccess} /> : screen === 'live' ? <Live tank={tank} /> : screen === 'history' ? <History tank={tank} onResolveMissing={onResolveMissing} /> : screen === 'alerts' ? <Alerts /> : screen === 'people' ? <People /> : <System syncLabel={syncLabel} />;
   return <View style={[styles.shell, desktop && styles.shellDesktop]}>
     <View style={[styles.sidebar, !desktop && styles.sidebarMobile]}>
       <View style={[styles.brandBlock, !desktop && styles.brandBlockMobile]}><View style={styles.brandMark}><Text style={styles.brandMarkText}>V</Text></View>{desktop && <View><Text style={styles.brand}>VELYQUA</Text><Text style={styles.brandLine}>LIVING WATER</Text></View>}</View>

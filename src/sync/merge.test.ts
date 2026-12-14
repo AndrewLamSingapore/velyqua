@@ -78,7 +78,24 @@ describe('equal-timestamp synchronization', () => {
   });
 });
 
-it('rejects mismatched tank identities before merging any records', () => {
+describe('aquarium metadata merge integrity', () => {
   const stamp = '2026-08-13T10:00:00.000Z';
-  expect(() => mergeTankSnapshots(base(stamp), { ...base(stamp), id: 'different-tank' })).toThrow('Tank identity mismatch');
+  it('does not silently discard equally dated edits to aquarium identity or volume', () => {
+    const local = base(stamp);
+    for (const cloud of [{ ...local, name: 'Other name' }, { ...local, volumeLitres: null }, { ...local, profile: 'shrimp' as const }]) {
+      expect(() => mergeTankSnapshots(local, cloud)).toThrow(TankMergeConflict);
+      expect(() => mergeTankSnapshots(cloud, local)).toThrow(TankMergeConflict);
+    }
+  });
+  it('does not merge distinct tank identities', () => {
+    expect(() => mergeTankSnapshots(base(stamp), { ...base('2026-08-13T11:00:00.000Z'), id: 'different' })).toThrow(TankMergeConflict);
+  });
+  it('retains newer metadata and independent equally dated logs', () => {
+    const local = base(stamp);
+    const cloud = { ...local, name: 'New name', updatedAt: '2026-08-13T11:00:00.000Z' };
+    expect(mergeTankSnapshots(local, cloud).name).toBe('New name');
+    const a = { ...local, activities: [{id:'a',type:'feeding' as const,occurredAt:stamp}] };
+    const b = { ...local, activities: [{id:'b',type:'observation' as const,occurredAt:stamp}] };
+    expect(mergeTankSnapshots(a,b).activities.map(item=>item.id)).toEqual(['a','b']);
+  });
 });

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,8 +22,7 @@ import { CloudSetupScreen } from './src/auth/CloudSetupScreen';
 import { createSessionFromUrl } from './src/auth/deepLink';
 import { RecoverySheet } from './src/auth/RecoverySheet';
 import { cloudConfiguration, ownerBoundTankClient, requireSupabase, supabase } from './src/cloud/supabase';
-import { Button, Card, SectionTitle } from './src/components';
-import { evaluateTank, previewWaterChange } from './src/domain/decisionEngine';
+import { Button } from './src/components';
 import { Activity, Reading, Tank, WaterParameter, SampleSource, sampleSourceLabel } from './src/domain/types';
 import {
   LocalTankRecord,
@@ -43,12 +42,12 @@ import {
 } from './src/integrations/primeCloudBridge';
 import { colors } from './src/theme';
 import { ProductDashboard } from './src/product/Dashboard';
+import { profileLabels } from './src/product/tankDisplay';
+import { updateTankDetails } from './src/domain/tankSetup';
 import { registerPwa } from './src/pwa';
 
-type Tab = 'now' | 'memory' | 'plan' | 'library';
 type SyncState = 'local' | 'syncing' | 'synced' | 'offline' | 'error';
 
-const labels: Record<Tab, string> = { now: 'Aqua Now', memory: 'Memory', plan: 'Quiet Plan', library: 'Library' };
 const waterParameters: WaterParameter[] = [
   'temperature', 'ph', 'ammonia', 'nitrite', 'nitrate', 'gh', 'kh', 'tds',
   'conductivity', 'dissolved_oxygen', 'phosphate', 'iron', 'potassium'
@@ -150,6 +149,7 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   const [record, setRecord] = useState<LocalTankRecord | null>(null);
   const [quick, setQuick] = useState(false);
   const [account, setAccount] = useState(false);
+  const [editingTank, setEditingTank] = useState(false);
   const [syncState, setSyncState] = useState<SyncState>('local');
   const [syncError, setSyncError] = useState<string>();
   const [loadError, setLoadError] = useState<string>();
@@ -162,13 +162,13 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
 
   useLayoutEffect(() => {
     activeRef.current = true;
-    return () => { activeRef.current = false; };
+    return () => { activeRef.current = false; resyncRef.current = false; };
   }, []);
   const commitQueue = useRef(createCommitQueue()).current;
   // recordRef is updated only at load or after a successful durable commit.
 
   const syncPrime = useCallback(async () => {
-    if (publicAccess || !client || !session || !primeBridgeConfigured(primeBridgeUrl) || primeSyncingRef.current) return;
+    if (!activeRef.current || publicAccess || !client || !session || !primeBridgeConfigured(primeBridgeUrl) || primeSyncingRef.current) return;
     primeSyncingRef.current = true;
     try {
       await syncPrimeOwnerBridge(client, session.user.id, primeBridgeUrl);
@@ -241,7 +241,7 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
       setSyncError(message);
       setSyncState('error');
       try {
-        await markTankSyncFailureSqlite(session.user.id, message);
+        await markTankSyncFailureSqlite(accountId, message);
       } catch {
         // Preserve the original visible sync failure; a secondary diagnostic write cannot replace it.
       }
@@ -274,29 +274,30 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   }, [accountId, publicAccess, loadAttempt]);
 
   useEffect(() => {
-    if (publicAccess || !client || !session) return;
+    if (publicAccess || !client) return;
     const networkSubscription = NetInfo.addEventListener((state) => {
-      if (state.isConnected && state.isInternetReachable !== false) void sync();
+      if (!activeRef.current) return;
+      if (state.isConnected && state.isInternetReachable !== false) void syncRef.current();
       else setSyncState('offline');
     });
     const appSubscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void sync();
+      if (state === 'active') void syncRef.current();
     });
     const channel = client
-      .channel(`tank-documents:${session.user.id}`)
+      .channel(`tank-documents:${accountId}`)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
         table: 'tank_documents',
-        filter: `user_id=eq.${session.user.id}`
-      }, () => { void sync(); })
+        filter: `user_id=eq.${accountId}`
+      }, () => { void syncRef.current(); })
       .subscribe();
     return () => {
       networkSubscription();
       appSubscription.remove();
       void client.removeChannel(channel);
     };
-  }, [client, publicAccess, session, sync]);
+  }, [client, publicAccess, accountId]);
 
   const resolvingMissing = useRef(false);
   const updateTank = async (apply: (current: Tank) => Tank) => {
@@ -351,13 +352,26 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   }
   if (!record) return <Loading label="Preparing your aquarium history…" />;
   const tank = record.tank;
+  // Resolve any existing cloud record before allowing the untouched local
+  // starter to become an editable customer record.
+  if (!publicAccess && record.starter && record.lastCloudRevision === undefined) {
+    return <SafeAreaView style={styles.loading}>
+      <Text style={styles.loadingText}>Checking for your existing aquarium records…</Text>
+      <Text style={styles.loadError}>{syncState === 'offline' ? 'Connect to the internet before setting up this account.' : syncError ?? 'Your local history will be preserved.'}</Text>
+      <Button label="Retry synchronisation" onPress={sync} disabled={syncState === 'syncing'} />
+      <Button label="Sign out" secondary onPress={async () => { try { const { error } = await client!.auth.signOut(); if (error) throw error; } catch { Alert.alert('Could not sign out', 'Please try again.'); } }} />
+    </SafeAreaView>;
+  }
   const visibleSyncLabel = publicAccess ? 'Guest mode · saved on this device' : syncLabels[syncState];
   const statusLabel = syncError ? `${visibleSyncLabel} · ${syncError}` : visibleSyncLabel;
 
   return <SafeAreaView style={styles.safe}>
     <StatusBar style="dark" />
-    <ProductDashboard onResolveMissing={resolveMissing} tank={tank} syncLabel={statusLabel} publicAccess={publicAccess} onQuickUpdate={() => setQuick(true)} onAccount={() => { if (!publicAccess) setAccount(true); }} />
-    {quick && <QuickUpdate tank={tank} onClose={() => setQuick(false)} onSave={updateTank} />}
+    <ProductDashboard onEditTank={() => setEditingTank(true)} onResolveMissing={resolveMissing} tank={tank} syncLabel={statusLabel} publicAccess={publicAccess} onQuickUpdate={() => setQuick(true)} onAccount={() => { if (!publicAccess) setAccount(true); }} />
+    {editingTank && <TankDetailsSheet tank={tank} onClose={() => setEditingTank(false)} onSave={async (name, profile, volume) => {
+      await updateTank(current => updateTankDetails(current, name, profile, volume));
+    }} />}
+    {quick && <QuickUpdate onClose={() => setQuick(false)} onSave={updateTank} />}
     {account && client && session && <AccountSheet client={client} session={session} syncLabel={statusLabel} onClose={() => setAccount(false)} onSync={sync} />}
   </SafeAreaView>;
 }
@@ -366,60 +380,46 @@ function Loading({ label }: { label: string }) {
   return <SafeAreaView style={styles.loading}><ActivityIndicator color={colors.teal} /><Text style={styles.loadingText}>{label}</Text></SafeAreaView>;
 }
 
-function AquaNow({ tank, onPreview }: { tank: Tank; onPreview: () => void }) {
-  const rec = useMemo(() => evaluateTank(tank), [tank]);
-  const tone = rec.state === 'all_clear' ? colors.teal : rec.state === 'needs_attention' ? colors.coral : colors.amber;
-  return <>
-    <Text style={styles.eyebrow}>RIGHT NOW</Text>
-    <Text style={styles.hero}>Your tank, without the noise.</Text>
-    <Card>
-      <View style={[styles.statePill, { backgroundColor: tone }]}><Text style={styles.stateText}>{rec.state.replaceAll('_', ' ').toUpperCase()}</Text></View>
-      <Text style={styles.cardTitle}>{rec.title}</Text><Text style={styles.action}>{rec.action}</Text><Text style={styles.reason}>{rec.reason}</Text>
-      <View style={styles.metaRow}><Text style={styles.meta}>{rec.estimatedMinutes} min</Text><Text style={styles.meta}>{rec.confidence} support</Text></View>
-      {rec.state !== 'all_clear' && <Button label="Try a change" onPress={onPreview} />}
-    </Card>
-    <SectionTitle>Why VELYQUA says this</SectionTitle>
-    <Card>{rec.evidence.map((item) => <Text key={item} style={styles.list}>• {item}</Text>)}</Card>
-    <Text style={styles.calm}>No streaks. No attention traps. If nothing needs doing, VELYQUA will say so.</Text>
-  </>;
+function TankDetailsSheet({ tank, onClose, onSave }: {
+  tank: Tank; onClose: () => void;
+  onSave: (name: string, profile: Tank['profile'], volume: string) => Promise<void>;
+}) {
+  const [name, setName] = useState(tank.name);
+  const [profile, setProfile] = useState(tank.profile);
+  const [volume, setVolume] = useState(tank.volumeLitres === null ? '' : String(tank.volumeLitres));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(name, profile, volume);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save aquarium details.');
+    } finally { setBusy(false); }
+  };
+  return <View style={styles.overlay}><View style={styles.sheet}>
+    <ScrollView keyboardShouldPersistTaps="handled">
+      <Text style={styles.cardTitle}>Aquarium details</Text>
+      <Text>Aquarium name</Text>
+      <TextInput accessibilityLabel="Aquarium name" value={name} onChangeText={setName} maxLength={100} style={styles.input} />
+      <Text>Aquarium profile</Text>
+      <View style={styles.choiceRow}>{(Object.keys(profileLabels) as Tank['profile'][]).map(item =>
+        <Pressable key={item} accessibilityRole="radio" accessibilityState={{checked: profile === item}} onPress={() => setProfile(item)} style={[styles.choice, profile === item && styles.choiceActive]}>
+          <Text style={profile === item ? styles.choiceActiveText : styles.choiceText}>{profileLabels[item]}</Text>
+        </Pressable>)}</View>
+      <Text>Water volume in litres (optional)</Text>
+      <Text>Leave blank if unknown. A changed value is treated as an estimated working volume.</Text>
+      <TextInput accessibilityLabel="Water volume in litres" value={volume} onChangeText={setVolume} keyboardType="decimal-pad" style={styles.input} />
+      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+      <Button label={busy ? 'Saving…' : 'Save aquarium details'} disabled={busy} onPress={submit} />
+      <Button label="Cancel" secondary disabled={busy} onPress={onClose} />
+    </ScrollView>
+  </View></View>;
 }
 
-function TankMemory({ tank }: { tank: Tank }) {
-  const rows = [...tank.readings].sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt));
-  const activities = [...tank.activities].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
-  const activeLivestock = tank.livestock?.filter((item) => item.status === 'active') ?? [];
-  const volumeLabel = tank.volumeBasis === 'gross_external_estimate'
-    ? `~${tank.volumeLitres} L gross estimate`
-    : `${tank.volumeLitres} L`;
-  return <><Text style={styles.eyebrow}>TANK MEMORY</Text><Text style={styles.hero}>What your aquarium has told us.</Text>
-    <Card><Text style={styles.cardTitle}>{volumeLabel} · {tank.profile.replaceAll('_', ' ')}</Text>{tank.dimensions && <Text style={styles.reason}>{tank.dimensions.lengthCm} × {tank.dimensions.breadthCm} × {tank.dimensions.heightCm} cm · {tank.dimensions.approximate ? 'approximate owner measurements' : 'owner measurements'}</Text>}<Text style={styles.reason}>{tank.readings.length} water records · {tank.activities.length} care records</Text><Text style={styles.reason}>{activeLivestock.length} livestock groups · {tank.plants?.filter((item) => item.status === 'active').length ?? 0} plant records · {tank.equipment?.filter((item) => item.status === 'active').length ?? 0} active equipment records</Text>{tank.volumeBasis === 'gross_external_estimate' && <Text style={styles.warning}>Gross tank size is not the actual water volume. Confirm working litres before any volume-based dosing.</Text>}</Card>
-    <SectionTitle>Latest water tests</SectionTitle>
-    {rows.length === 0 && <Card><Text style={styles.measure}>No water tests recorded yet</Text><Text style={styles.reason}>Use Quick Update to add the owner’s real ammonia, nitrite and nitrate results.</Text></Card>}
-    {rows.map((reading) => <Card key={reading.id}><View style={styles.row}><Text style={styles.measure}>{reading.parameter}</Text><Text style={styles.value}>{reading.value} {reading.unit}</Text></View><Text style={styles.reason}>{reading.method} · {sampleSourceLabel(reading.sampleSource)} · {new Date(reading.observedAt).toLocaleString()}</Text></Card>)}
-    <SectionTitle>Livestock</SectionTitle>
-    {activeLivestock.map((item) => <Card key={item.id}><Text style={styles.measure}>{item.commonName}</Text><Text style={styles.reason}>{item.quantity === undefined ? 'Quantity not counted' : `${item.quantity} recorded`} · {item.lifeStage ?? 'life stage unknown'}{item.origin === 'bred_in_tank' ? ' · bred in this tank' : ''}</Text>{item.note && <Text style={styles.reason}>{item.note}</Text>}</Card>)}
-    <SectionTitle>Recent care</SectionTitle>{activities.map((activity) => <Card key={activity.id}><Text style={styles.measure}>{activity.type.replaceAll('_', ' ')}</Text><Text style={styles.reason}>{activity.note ?? 'No note'} · {new Date(activity.occurredAt).toLocaleDateString()}</Text></Card>)}
-  </>;
-}
-
-function TryChange({ tank }: { tank: Tank }) {
-  const [percent, setPercent] = useState(25);
-  const preview = previewWaterChange(tank, percent);
-  return <><Text style={styles.eyebrow}>TRY A CHANGE</Text><Text style={styles.hero}>See the arithmetic before touching the tank.</Text>
-    <Card><Text style={styles.cardTitle}>Water-change preview</Text><View style={styles.choiceRow}>{[10, 20, 25, 30].map((value) => <Pressable key={value} onPress={() => setPercent(value)} style={[styles.choice, value === percent && styles.choiceActive]}><Text style={value === percent ? styles.choiceActiveText : styles.choiceText}>{value}%</Text></Pressable>)}</View>
-      {preview ? <><Text style={styles.preview}>{preview.currentNitrate} → {preview.estimatedNitrate} mg/L</Text><Text style={styles.reason}>Using source water at {preview.sourceNitrate} mg/L nitrate.</Text><Text style={styles.warning}>{preview.limitation}</Text></> : <Text style={styles.warning}>Add a current nitrate and source-water value to preview this change.</Text>}
-    </Card>
-    <Card><Text style={styles.measure}>No-action baseline</Text><Text style={styles.reason}>The tank record stays unchanged. A preview is never written as a real reading.</Text></Card>
-  </>;
-}
-
-function Library() {
-  return <><Text style={styles.eyebrow}>SINGAPORE FRESHWATER LIBRARY</Text><Text style={styles.hero}>Local names. Reviewed facts. Clear limits.</Text>
-    {['Harlequin rasbora · Trigonostigma heteromorpha', 'Java fern · Microsorum pteropus', 'Cherry shrimp · Neocaridina davidi'].map((name, index) => <Card key={name}><Text style={styles.cardTitle}>{name}</Text><Text style={styles.reason}>{index === 0 ? 'Peaceful schooling fish commonly kept in planted community tanks.' : index === 1 ? 'Low-tech epiphyte plant; attach to wood or rock rather than burying the rhizome.' : 'Reviewed coverage is limited; species-specific advice appears only with verified context.'}</Text><Text style={styles.source}>Singapore pack · reviewed record</Text></Card>)}
-  </>;
-}
-
-function QuickUpdate({ onClose, onSave }: { tank: Tank; onClose: () => void; onSave: (apply: (tank: Tank) => Tank) => Promise<void> }) {
+function QuickUpdate({ onClose, onSave }: { onClose: () => void; onSave: (apply: (tank: Tank) => Tank) => Promise<void> }) {
   const [mode, setMode] = useState<'water' | 'activity'>('water');
   const [parameter, setParameter] = useState<WaterParameter>('nitrate');
   const today = new Date();
@@ -497,57 +497,16 @@ function QuickUpdate({ onClose, onSave }: { tank: Tank; onClose: () => void; onS
 }
 
 const styles = StyleSheet.create({
-  brandPromise: { fontSize: 14, color: colors.muted, marginTop: 4 },
-  publicBridge: { marginTop: 32, padding: 28, backgroundColor: '#071f27', borderRadius: 24, borderWidth: 1, borderColor: '#22505b' },
-  publicKicker: { color: '#91ddd1', fontSize: 14, letterSpacing: 1, lineHeight: 21, fontWeight: '700' },
-  publicTitle: { color: '#effffa', fontSize: 30, lineHeight: 36, fontWeight: '800', marginTop: 14 },
-  publicCopy: { color: '#b6d2d2', fontSize: 16, lineHeight: 26, marginTop: 14 },
-  publicLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'center', marginTop: 24 },
-  publicPrimary: { backgroundColor: '#a7f3d0', color: '#09221e', fontSize: 16, fontWeight: '800', padding: 14, borderRadius: 12 },
-  publicLink: { color: '#a7f3d0', fontSize: 14, fontWeight: '700', paddingVertical: 12 },
-  publicNote: { color: '#a0bbbf', fontSize: 14, lineHeight: 21, marginTop: 22 },
   safe: { flex: 1, backgroundColor: colors.cloud },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cloud },
   loadingText: { color: colors.muted, marginTop: 12 },
   loadError: { color: colors.coral, marginTop: 10, paddingHorizontal: 28, textAlign: 'center' },
-  header: { paddingHorizontal: 20, paddingVertical: 12, backgroundColor: colors.white, borderBottomWidth: 1, borderColor: colors.line, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  headerCopy: { flex: 1, paddingRight: 10 },
-  brand: { fontSize: 14, fontWeight: '900', letterSpacing: 2, color: colors.teal },
-  tankName: { fontSize: 18, fontWeight: '800', color: colors.navy, marginTop: 2 },
-  ownerButton: { flexDirection: 'row', alignItems: 'center', maxWidth: 155, minHeight: 44 },
-  ownerInitial: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.teal, color: colors.white, textAlign: 'center', lineHeight: 34, fontWeight: '900', marginRight: 7 },
-  saved: { flex: 1, fontSize: 14, color: colors.muted, textAlign: 'right' },
-  savedError: { color: colors.coral },
-  body: { flex: 1 },
-  content: { padding: 20, paddingBottom: 120, maxWidth: 1080, width: '100%', alignSelf: 'center' },
-  eyebrow: { fontSize: 14, fontWeight: '900', letterSpacing: 1.6, color: colors.teal, marginTop: 8 },
-  hero: { fontSize: 32, lineHeight: 38, fontWeight: '900', color: colors.navy, marginVertical: 10, marginBottom: 20 },
-  statePill: { alignSelf: 'flex-start', borderRadius: 99, paddingVertical: 7, paddingHorizontal: 11, marginBottom: 14 },
-  stateText: { color: colors.white, fontWeight: '900', fontSize: 14, letterSpacing: 1 },
   cardTitle: { fontSize: 20, fontWeight: '900', color: colors.navy },
-  action: { fontSize: 18, fontWeight: '800', color: colors.teal, marginTop: 10 },
-  reason: { fontSize: 15, lineHeight: 22, color: colors.muted, marginTop: 7 },
-  metaRow: { flexDirection: 'row', gap: 9, marginTop: 14 },
-  meta: { backgroundColor: colors.aqua, color: colors.teal, paddingVertical: 6, paddingHorizontal: 9, borderRadius: 8, fontWeight: '700', fontSize: 14 },
-  list: { fontSize: 15, color: colors.ink, lineHeight: 26 },
-  calm: { color: colors.muted, textAlign: 'center', fontSize: 14, lineHeight: 21, marginVertical: 8 },
-  nav: { height: 78, backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.line, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
-  navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
-  navText: { fontSize: 14, fontWeight: '700', color: colors.muted },
-  navActive: { color: colors.teal },
-  plus: { position: 'absolute', width: 58, height: 58, borderRadius: 29, backgroundColor: colors.teal, alignItems: 'center', justifyContent: 'center', left: '50%', marginLeft: -29, bottom: 48, borderWidth: 4, borderColor: colors.cloud },
-  plusText: { fontSize: 30, color: colors.white, lineHeight: 34 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  measure: { fontSize: 16, fontWeight: '800', color: colors.ink, textTransform: 'capitalize' },
-  value: { fontSize: 20, fontWeight: '900', color: colors.teal },
   choiceRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginVertical: 14 },
   choice: { paddingHorizontal: 15, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   choiceActive: { backgroundColor: colors.teal, borderColor: colors.teal },
   choiceText: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   choiceActiveText: { color: colors.white, fontWeight: '800' },
-  preview: { fontSize: 34, fontWeight: '900', color: colors.navy, marginTop: 14 },
-  warning: { fontSize: 14, lineHeight: 21, color: colors.coral, marginTop: 14 },
-  source: { fontSize: 14, color: colors.teal, fontWeight: '800', marginTop: 12 },
   overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(8,31,45,0.45)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.white, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 30 },
   sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

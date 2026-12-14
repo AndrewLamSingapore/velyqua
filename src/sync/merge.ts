@@ -31,7 +31,7 @@ function canonicalRecord(value: unknown): string {
 
 export class TankMergeConflict extends Error {
   constructor() {
-    super('Conflicting records have the same timestamp. Sync paused; both stored versions are retained.');
+    super('Conflicting records have incompatible identities or the same timestamp. Sync paused; both stored versions are retained.');
     this.name = 'TankMergeConflict';
   }
 }
@@ -52,8 +52,17 @@ function mergeById<T extends { id: string }>(left: T[], right: T[], getTime: (it
     getTime(b) - getTime(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+function tankMetadata(tank: Tank) {
+  const { readings, activities, livestock, plants, equipment, photos, careTasks, updatedAt, ...metadata } = tank;
+  return metadata;
+}
+
 export function mergeTankSnapshots(local: Tank, cloud: Tank): Tank {
-  if (local.id !== cloud.id) throw new Error('Tank identity mismatch. Sync stopped without merging these snapshots.');
+  if (local.id !== cloud.id ||
+      (millis(local.updatedAt) === millis(cloud.updatedAt) &&
+       canonicalRecord(tankMetadata(local)) !== canonicalRecord(tankMetadata(cloud)))) {
+    throw new TankMergeConflict();
+  }
   const localIsNewest = millis(local.updatedAt) >= millis(cloud.updatedAt);
   const newest = localIsNewest ? local : cloud;
   return {
