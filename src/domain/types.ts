@@ -150,12 +150,12 @@ export type CareTask = {
 export type Tank = {
   id: string;
   name: string;
-  volumeLitres: number;
+  volumeLitres: number | null;
   volumeBasis?: 'gross_external_estimate' | 'estimated_working_volume' | 'confirmed_fill_volume';
   dimensions?: TankDimensions;
   establishedAt?: string;
   establishedAtPrecision?: 'exact' | 'approximate';
-  profile: 'community' | 'planted_community' | 'planted_low_tech' | 'planted_co2' | 'shrimp' | 'large_exotic';
+  profile: 'unknown' | 'community' | 'planted_community' | 'planted_low_tech' | 'planted_co2' | 'shrimp' | 'large_exotic';
   readings: Reading[];
   activities: Activity[];
   livestock?: LivestockRecord[];

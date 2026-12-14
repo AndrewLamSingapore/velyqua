@@ -41,6 +41,8 @@ import {
 } from './src/integrations/primeCloudBridge';
 import { colors } from './src/theme';
 import { ProductDashboard } from './src/product/Dashboard';
+import { profileLabels } from './src/product/tankDisplay';
+import { updateTankDetails } from './src/domain/tankSetup';
 import { registerPwa } from './src/pwa';
 
 type SyncState = 'local' | 'syncing' | 'synced' | 'offline' | 'error';
@@ -146,6 +148,7 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   const [record, setRecord] = useState<LocalTankRecord | null>(null);
   const [quick, setQuick] = useState(false);
   const [account, setAccount] = useState(false);
+  const [editingTank, setEditingTank] = useState(false);
   const [syncState, setSyncState] = useState<SyncState>('local');
   const [syncError, setSyncError] = useState<string>();
   const [loadError, setLoadError] = useState<string>();
@@ -311,12 +314,27 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   }
   if (!record) return <Loading label="Preparing your aquarium history…" />;
   const tank = record.tank;
+  // Resolve any existing cloud record before allowing the untouched local
+  // starter to become an editable customer record.
+  if (!publicAccess && record.starter && record.lastCloudRevision === undefined) {
+    return <SafeAreaView style={styles.loading}>
+      <Text style={styles.loadingText}>Checking for your existing aquarium records…</Text>
+      <Text style={styles.loadError}>{syncState === 'offline' ? 'Connect to the internet before setting up this account.' : syncError ?? 'Your local history will be preserved.'}</Text>
+      <Button label="Retry synchronisation" onPress={sync} disabled={syncState === 'syncing'} />
+      <Button label="Sign out" secondary onPress={async () => { try { const { error } = await client!.auth.signOut(); if (error) throw error; } catch { Alert.alert('Could not sign out', 'Please try again.'); } }} />
+    </SafeAreaView>;
+  }
   const visibleSyncLabel = publicAccess ? 'Guest mode · saved on this device' : syncLabels[syncState];
   const statusLabel = syncError ? `${visibleSyncLabel} · ${syncError}` : visibleSyncLabel;
 
   return <SafeAreaView style={styles.safe}>
     <StatusBar style="dark" />
-    <ProductDashboard onResolveMissing={resolveMissing} tank={tank} syncLabel={statusLabel} publicAccess={publicAccess} onQuickUpdate={() => setQuick(true)} onAccount={() => { if (!publicAccess) setAccount(true); }} />
+    <ProductDashboard onEditTank={() => setEditingTank(true)} onResolveMissing={resolveMissing} tank={tank} syncLabel={statusLabel} publicAccess={publicAccess} onQuickUpdate={() => setQuick(true)} onAccount={() => { if (!publicAccess) setAccount(true); }} />
+    {editingTank && <TankDetailsSheet tank={tank} onClose={() => setEditingTank(false)} onSave={async (name, profile, volume) => {
+      const current = recordRef.current;
+      if (!current) throw new Error('Aquarium record is unavailable.');
+      await updateTank(updateTankDetails(current.tank, name, profile, volume));
+    }} />}
     {quick && <QuickUpdate tank={tank} onClose={() => setQuick(false)} onSave={updateTank} />}
     {account && client && session && <AccountSheet client={client} session={session} syncLabel={statusLabel} onClose={() => setAccount(false)} onSync={sync} />}
   </SafeAreaView>;
@@ -324,6 +342,45 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
 
 function Loading({ label }: { label: string }) {
   return <SafeAreaView style={styles.loading}><ActivityIndicator color={colors.teal} /><Text style={styles.loadingText}>{label}</Text></SafeAreaView>;
+}
+
+function TankDetailsSheet({ tank, onClose, onSave }: {
+  tank: Tank; onClose: () => void;
+  onSave: (name: string, profile: Tank['profile'], volume: string) => Promise<void>;
+}) {
+  const [name, setName] = useState(tank.name);
+  const [profile, setProfile] = useState(tank.profile);
+  const [volume, setVolume] = useState(tank.volumeLitres === null ? '' : String(tank.volumeLitres));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(name, profile, volume);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save aquarium details.');
+    } finally { setBusy(false); }
+  };
+  return <View style={styles.overlay}><View style={styles.sheet}>
+    <ScrollView keyboardShouldPersistTaps="handled">
+      <Text style={styles.cardTitle}>Aquarium details</Text>
+      <Text>Aquarium name</Text>
+      <TextInput accessibilityLabel="Aquarium name" value={name} onChangeText={setName} maxLength={100} style={styles.input} />
+      <Text>Aquarium profile</Text>
+      <View style={styles.choiceRow}>{(Object.keys(profileLabels) as Tank['profile'][]).map(item =>
+        <Pressable key={item} accessibilityRole="radio" accessibilityState={{checked: profile === item}} onPress={() => setProfile(item)} style={[styles.choice, profile === item && styles.choiceActive]}>
+          <Text style={profile === item ? styles.choiceActiveText : styles.choiceText}>{profileLabels[item]}</Text>
+        </Pressable>)}</View>
+      <Text>Water volume in litres (optional)</Text>
+      <Text>Leave blank if unknown. A changed value is treated as an estimated working volume.</Text>
+      <TextInput accessibilityLabel="Water volume in litres" value={volume} onChangeText={setVolume} keyboardType="decimal-pad" style={styles.input} />
+      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+      <Button label={busy ? 'Saving…' : 'Save aquarium details'} disabled={busy} onPress={submit} />
+      <Button label="Cancel" secondary disabled={busy} onPress={onClose} />
+    </ScrollView>
+  </View></View>;
 }
 
 function QuickUpdate({ tank, onClose, onSave }: { tank: Tank; onClose: () => void; onSave: (tank: Tank) => Promise<void> }) {

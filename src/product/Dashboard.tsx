@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { activeBreathingReports, activeMissingReports, evaluateTank } from '../domain/decisionEngine';
 import { Tank } from '../domain/types';
-import { tankIdentityLabel, readingAgeLabel } from './tankDisplay';
+import { tankIdentityLabel, readingAgeLabel, tankVolumeLabel } from './tankDisplay';
 import { CreatorConnection } from './CreatorConnection';
 import { PublicProofExperience } from './PublicProofExperience';
 import { AmmoniaIntelligencePreview } from './AmmoniaIntelligencePreview';
@@ -45,7 +45,7 @@ function Empty({ title, body }: { title: string; body: string }) {
   return <View style={styles.empty}><Text style={styles.emptyGlyph}>○</Text><Text style={styles.emptyTitle}>{title}</Text><Text style={styles.emptyBody}>{body}</Text></View>;
 }
 
-function Home({ tank, onQuickUpdate, publicAccess, onHistory }: { onHistory: () => void; tank: Tank; onQuickUpdate: () => void; publicAccess: boolean }) {
+function Home({ tank, onQuickUpdate, publicAccess, onHistory, onEditTank }: { onEditTank: () => void; onHistory: () => void; tank: Tank; onQuickUpdate: () => void; publicAccess: boolean }) {
   const recommendation = useMemo(() => evaluateTank(tank), [tank]);
   const latest = tank.readings.filter(item => item.sampleSource !== 'tap').sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
   const state = recommendation.state;
@@ -79,7 +79,8 @@ function Home({ tank, onQuickUpdate, publicAccess, onHistory }: { onHistory: () 
       <Metric label="SENSOR ALERTS" value="Not assessed" note="No admitted physical telemetry" muted />
     </View>
     <Text style={styles.sectionTitle}>Aquarium</Text>
-    <Panel tone="aqua"><View style={styles.between}><View><Text style={styles.panelTitle}>{tank.name}</Text><Text style={styles.panelBody}>{tankIdentityLabel(tank)}</Text></View><Text style={styles.volume}>~{tank.volumeLitres} L</Text></View><View style={styles.factRow}><Text style={styles.fact}>{tank.livestock?.filter(x => x.status === 'active').length ?? 0} livestock groups</Text><Text style={styles.fact}>{tank.activities.length} care events</Text><Text style={styles.fact}>{tank.readings.length} readings</Text></View></Panel>
+    <Pressable accessibilityRole="button" onPress={onEditTank} style={styles.lightButton}><Text style={styles.lightButtonText}>Edit aquarium details</Text></Pressable>
+    <Panel tone="aqua"><View style={styles.between}><View><Text style={styles.panelTitle}>{tank.name}</Text><Text style={styles.panelBody}>{tankIdentityLabel(tank)}</Text></View><Text style={styles.volume}>{tankVolumeLabel(tank)}</Text></View><View style={styles.factRow}><Text style={styles.fact}>{tank.livestock?.filter(x => x.status === 'active').length ?? 0} livestock groups</Text><Text style={styles.fact}>{tank.activities.length} care events</Text><Text style={styles.fact}>{tank.readings.length} readings</Text></View></Panel>
   </>;
 }
 
@@ -170,11 +171,11 @@ function System({ syncLabel }: { syncLabel: string }) {
   </>;
 }
 
-export function ProductDashboard({ tank, syncLabel, publicAccess, onQuickUpdate, onAccount, onResolveMissing }: { tank: Tank; syncLabel: string; publicAccess: boolean; onResolveMissing: ResolveMissing; onQuickUpdate: () => void; onAccount: () => void }) {
+export function ProductDashboard({ tank, syncLabel, publicAccess, onQuickUpdate, onAccount, onResolveMissing, onEditTank }: { onEditTank: () => void; tank: Tank; syncLabel: string; publicAccess: boolean; onResolveMissing: ResolveMissing; onQuickUpdate: () => void; onAccount: () => void }) {
   const [screen, setScreen] = useState<Screen>('home');
   const { width } = useWindowDimensions();
   const desktop = width >= 880;
-  const content = screen === 'home' ? <Home onHistory={() => setScreen('history')} tank={tank} onQuickUpdate={onQuickUpdate} publicAccess={publicAccess} /> : screen === 'live' ? <Live tank={tank} /> : screen === 'history' ? <History tank={tank} onResolveMissing={onResolveMissing} /> : screen === 'alerts' ? <Alerts /> : screen === 'people' ? <People /> : <System syncLabel={syncLabel} />;
+  const content = screen === 'home' ? <Home onEditTank={onEditTank} onHistory={() => setScreen('history')} tank={tank} onQuickUpdate={onQuickUpdate} publicAccess={publicAccess} /> : screen === 'live' ? <Live tank={tank} /> : screen === 'history' ? <History tank={tank} onResolveMissing={onResolveMissing} /> : screen === 'alerts' ? <Alerts /> : screen === 'people' ? <People /> : <System syncLabel={syncLabel} />;
   return <View style={[styles.shell, desktop && styles.shellDesktop]}>
     <View style={[styles.sidebar, !desktop && styles.sidebarMobile]}>
       <View style={[styles.brandBlock, !desktop && styles.brandBlockMobile]}><View style={styles.brandMark}><Text style={styles.brandMarkText}>V</Text></View>{desktop && <View><Text style={styles.brand}>VELYQUA</Text><Text style={styles.brandLine}>LIVING WATER</Text></View>}</View>

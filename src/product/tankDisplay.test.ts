@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readingAgeLabel, tankIdentityLabel } from './tankDisplay';
+import { readingAgeLabel, tankIdentityLabel, tankVolumeLabel } from './tankDisplay';
 
 describe('customer tank display', () => {
   it('uses recorded identity instead of founder aquarium assumptions', () => {
@@ -15,4 +15,11 @@ describe('customer tank display', () => {
     expect(readingAgeLabel('2026-12-14T09:45:00Z', now)).toBe('15 min ago');
     expect(readingAgeLabel('2026-12-14T08:00:00Z', now)).toBe('2 hr ago');
   });
+});
+
+it('labels unknown volume and distinguishes gross from confirmed fill volume', () => {
+  expect(tankIdentityLabel({profile:'unknown'})).toBe('Profile not recorded');
+  expect(tankVolumeLabel({volumeLitres:null})).toBe('Volume unknown');
+  expect(tankVolumeLabel({volumeLitres:139.4,volumeBasis:'gross_external_estimate'})).toBe('~139.4 L gross');
+  expect(tankVolumeLabel({volumeLitres:90,volumeBasis:'confirmed_fill_volume'})).toBe('90 L');
 });

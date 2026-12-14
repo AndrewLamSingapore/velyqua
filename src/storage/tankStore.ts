@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createSampleTank } from '../domain/sample';
+import { createEmptyCustomerTank } from '../domain/tankSetup';
 import { migrateUntouchedLegacyStarter } from '../domain/starterMigration';
 import { Tank } from '../domain/types';
 
@@ -17,7 +17,7 @@ export type LocalTankRecord = {
   starter?: boolean;
 };
 
-const freshRecord = (tank = createSampleTank(), starter = true): LocalTankRecord => {
+const freshRecord = (tank = createEmptyCustomerTank(), starter = true): LocalTankRecord => {
   const now = new Date().toISOString();
   return {
     schemaVersion: 2,

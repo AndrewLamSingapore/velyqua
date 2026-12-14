@@ -51,7 +51,7 @@ function isTank(value: unknown): value is Tank {
     && typeof value.id === 'string'
     && value.id.length > 0
     && typeof value.name === 'string'
-    && typeof value.volumeLitres === 'number'
+    && (value.volumeLitres === null || (typeof value.volumeLitres === 'number' && Number.isFinite(value.volumeLitres)))
     && Array.isArray(value.readings)
     && Array.isArray(value.activities);
 }
