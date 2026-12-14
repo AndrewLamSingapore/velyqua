@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  storage: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() },
+  open: vi.fn(), removeExperiments: vi.fn()
+}));
+vi.mock('@react-native-async-storage/async-storage', () => ({ default: mocks.storage }));
+vi.mock('./sqliteDatabase', () => ({ openVelyquaSqlitePort: mocks.open }));
+vi.mock('./sqliteExperimentStore', () => ({ removeUserExperimentDataSqlite: mocks.removeExperiments }));
 import {
   AccountSqliteStore,
+  loadTankRecordSqlite,
+  removeUserTankDataSqlite,
   deterministicOperationId,
   MalformedLocalDataError,
   parseLocalTankRecord,
@@ -221,4 +231,40 @@ it('persists and reloads an independent empty customer record without invented m
   expect(stored?.tank.readings).toEqual([]);
   expect(stored?.tank.activities).toEqual([]);
   expect(stored?.tank.location).toBeUndefined();
+});
+
+it('honors pre-SQLite legacy ownership, and retains the claim if legacy deletion fails', async () => {
+  const key = '@velyqua/tank/v1';
+  const ownerKey = '@velyqua/migration/v2-owner';
+  const old = accountRecord('legacy-owner').tank;
+  // A historical marker exists before this fresh SQLite database has claims.
+  const data = new Map([[key, JSON.stringify(old)], [ownerKey, 'legacy-owner']]);
+  const db = new FakeSqlite();
+  mocks.open.mockResolvedValue(db);
+  mocks.removeExperiments.mockResolvedValue(undefined);
+  mocks.storage.getItem.mockImplementation(async (k: string) => data.get(k) ?? null);
+  mocks.storage.setItem.mockImplementation(async (k: string, value: string) => { data.set(k,value); });
+  mocks.storage.removeItem.mockImplementation(async (k: string) => { data.delete(k); });
+
+  const other = await loadTankRecordSqlite('different-account');
+  expect(other.starter).toBe(true);
+  expect(other.tank.name).toBe('My aquarium');
+  expect(data.get(ownerKey)).toBe('legacy-owner');
+  expect(db.claims.has(key)).toBe(false);
+
+  const owner = await loadTankRecordSqlite('legacy-owner');
+  expect(owner.tank).toEqual(old);
+  expect(db.claims.get(key)).toBe('legacy-owner');
+  mocks.storage.removeItem.mockRejectedValueOnce(new Error('legacy storage unavailable'));
+  await expect(removeUserTankDataSqlite('legacy-owner')).rejects.toThrow('legacy storage unavailable');
+  expect(db.claims.get(key)).toBe('legacy-owner');
+  expect(db.records.has('legacy-owner')).toBe(true);
+  expect(data.has(key)).toBe(true);
+
+  await removeUserTankDataSqlite('legacy-owner');
+  expect(data.has(key)).toBe(false);
+  expect(data.has(ownerKey)).toBe(false);
+  expect(db.claims.has(key)).toBe(false);
+  expect(db.records.has('legacy-owner')).toBe(false);
+  expect(db.records.has('different-account')).toBe(true);
 });
