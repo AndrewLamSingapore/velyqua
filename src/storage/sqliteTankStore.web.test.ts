@@ -52,25 +52,25 @@ describe('web account record recovery', () => {
     await saveTankRecordSqlite('owner', record);
     expect(storage.setItem).toHaveBeenCalledOnce();
   });
-});
 
-it('drains an already-running initialization before confirmed account deletion and blocks resurrection', async () => {
-  const account = 'deleted-race-owner';
-  let release!: () => void;
-  let entered!: () => void;
-  const waiting = new Promise<void>(resolve => { release = resolve; });
-  const started = new Promise<void>(resolve => { entered = resolve; });
-  storage.getItem.mockResolvedValue(null);
-  storage.setItem.mockImplementationOnce(async () => { entered(); await waiting; });
-  const loading = loadTankRecordSqlite(account);
-  await started;
-  const deleting = removeUserTankDataSqlite(account);
-  await expect(saveTankRecordSqlite(account, createStarterRecord())).rejects.toThrow('closed for deletion');
-  expect(storage.removeItem).not.toHaveBeenCalled();
-  release();
-  await loading;
-  await deleting;
-  expect(storage.removeItem).toHaveBeenCalledExactlyOnceWith(`@velyqua/web/${account}/primary-tank/v2`);
-  await expect(loadTankRecordSqlite(account)).rejects.toThrow('closed for deletion');
-  expect(storage.setItem).toHaveBeenCalledOnce();
+  it('drains an already-running initialization before confirmed account deletion and blocks resurrection', async () => {
+    const account = 'deleted-race-owner';
+    let release!: () => void;
+    let entered!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    storage.getItem.mockResolvedValue(null);
+    storage.setItem.mockImplementationOnce(async () => { entered(); await waiting; });
+    const loading = loadTankRecordSqlite(account);
+    await started;
+    const deleting = removeUserTankDataSqlite(account);
+    await expect(saveTankRecordSqlite(account, createStarterRecord())).rejects.toThrow('closed for deletion');
+    expect(storage.removeItem).not.toHaveBeenCalled();
+    release();
+    await loading;
+    await deleting;
+    expect(storage.removeItem).toHaveBeenCalledExactlyOnceWith(`@velyqua/web/${account}/primary-tank/v2`);
+    await expect(loadTankRecordSqlite(account)).rejects.toThrow('closed for deletion');
+    expect(storage.setItem).toHaveBeenCalledOnce();
+  });
 });
