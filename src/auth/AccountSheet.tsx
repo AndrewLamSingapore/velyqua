@@ -4,7 +4,7 @@ import { Session, SupabaseClient } from '@supabase/supabase-js';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Button } from '../components';
-import { completeAccountDeletion } from './accountDeletion';
+import { completeAccountDeletion, deletionAuthorization } from './accountDeletion';
 import { PRIVACY_POLICY_URL } from '../legal';
 import { exportExperimentDataSqlite } from '../storage/sqliteExperimentStore';
 import { loadTankRecordSqlite, removeUserTankDataSqlite } from '../storage/sqliteTankStore';
@@ -45,9 +45,23 @@ export function AccountSheet({
     setBusy(true);
     try {
       const result = await completeAccountDeletion({
-        request: () => client.functions.invoke('delete-account', { body: { confirmation: 'DELETE' } }),
+        request: async () => {
+          const { data, error } = await client.auth.getSession();
+          if (error) throw error;
+          const authorization = deletionAuthorization(session.user.id, data.session);
+          return client.functions.invoke('delete-account', {
+            body: { confirmation: 'DELETE', expected_owner: session.user.id },
+            headers: { Authorization: authorization }
+          });
+        },
         removeLocal: () => removeUserTankDataSqlite(session.user.id),
-        signOut: () => client.auth.signOut({ scope: 'local' })
+        signOut: async () => {
+          const { data, error } = await client.auth.getSession();
+          if (error) throw error;
+          // The deleted account is no longer current; do not sign out its successor.
+          if (data.session?.user.id !== session.user.id) return { error: null };
+          return client.auth.signOut({ scope: 'local' });
+        }
       });
       if (result.localDataRemoved && result.signedOut) {
         Alert.alert('Account deleted', 'Your VELYQUA account and local records have been removed from this device.');
