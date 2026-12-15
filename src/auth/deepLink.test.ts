@@ -28,11 +28,16 @@ describe('authentication callback parsing', () => {
   });
   it('dispatches exactly one auth method for a valid callback', async () => {
     const setSession = vi.fn().mockResolvedValue({ error: null });
-    const exchangeCodeForSession = vi.fn().mockResolvedValue({ error: null });
+    const fixture = { user: { id: 'fixture-owner' }, access_token: 'fixture-token' };
+    const exchangeCodeForSession = vi.fn().mockResolvedValue({ error: null, data: { session: fixture } });
     const client = { auth: { setSession, exchangeCodeForSession } } as unknown as SupabaseClient;
-    await expect(createSessionFromUrl(client, 'velyqua://auth?code=fixture&type=recovery')).resolves.toBe('recovery');
+    await expect(createSessionFromUrl(client, 'velyqua://auth?code=fixture&type=recovery')).resolves.toEqual({ kind: 'recovery', session: fixture });
     expect(exchangeCodeForSession).toHaveBeenCalledOnce();
     expect(exchangeCodeForSession).toHaveBeenCalledWith('fixture');
     expect(setSession).not.toHaveBeenCalled();
+  });
+  it('does not report recovery when the exchange returns no authenticated session', async () => {
+    const client = { auth: { exchangeCodeForSession: vi.fn().mockResolvedValue({ error: null, data: { session: null } }) } } as unknown as SupabaseClient;
+    await expect(createSessionFromUrl(client, 'velyqua://auth?code=fixture&type=recovery')).rejects.toThrow('Authentication session was not established.');
   });
 });

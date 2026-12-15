@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
 
 type AuthCallback =
   | { kind: 'ignored' }
@@ -40,12 +40,15 @@ export function parseAuthCallback(url: string): AuthCallback {
   return { kind: 'ignored' };
 }
 
-export async function createSessionFromUrl(client: SupabaseClient, url: string): Promise<'session' | 'recovery' | 'ignored'> {
+export type AuthCallbackResult = { kind: 'ignored' } | { kind: 'session' | 'recovery'; session: Session };
+
+export async function createSessionFromUrl(client: SupabaseClient, url: string): Promise<AuthCallbackResult> {
   const callback = parseAuthCallback(url);
-  if (callback.kind === 'ignored') return 'ignored';
-  const { error } = callback.kind === 'tokens'
+  if (callback.kind === 'ignored') return { kind: 'ignored' };
+  const { data, error } = callback.kind === 'tokens'
     ? await client.auth.setSession({ access_token: callback.accessToken, refresh_token: callback.refreshToken })
     : await client.auth.exchangeCodeForSession(callback.code);
   if (error) throw error;
-  return callback.recovery ? 'recovery' : 'session';
+  if (!data.session?.user.id || !data.session.access_token) throw new Error('Authentication session was not established.');
+  return { kind: callback.recovery ? 'recovery' : 'session', session: data.session };
 }

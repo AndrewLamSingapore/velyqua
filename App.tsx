@@ -97,7 +97,8 @@ const publicAccountId = 'public-device-guest';
 export default function App() {
   const [booting, setBooting] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
-  const [recovering, setRecovering] = useState(false);
+  const [recoveryOwner, setRecoveryOwner] = useState<string | null>(null);
+  const currentSession = useRef<Session | null>(null);
 
   useEffect(() => {
     if (Platform.OS === 'web') registerPwa();
@@ -110,22 +111,41 @@ export default function App() {
       setBooting(false);
       return;
     }
-    authClient.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+    let active = true;
+    let receivedAuthEvent = false;
+    const { data } = authClient.auth.onAuthStateChange((event, nextSession) => {
+      if (!active) return;
+      receivedAuthEvent = true;
+      currentSession.current = nextSession;
+      setSession(nextSession);
+      setRecoveryOwner(owner => event === 'PASSWORD_RECOVERY'
+        ? nextSession?.user.id ?? null
+        : owner === nextSession?.user.id ? owner : null);
       setBooting(false);
     });
-    const { data } = authClient.auth.onAuthStateChange((event, nextSession) => {
-      setSession(nextSession);
-      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
-    });
+    void authClient.auth.getSession().then(({ data: initial }) => {
+      if (!active || receivedAuthEvent) return;
+      currentSession.current = initial.session;
+      setSession(initial.session);
+      setBooting(false);
+    }).catch(() => { if (active && !receivedAuthEvent) setBooting(false); });
     const handleUrl = (url: string) => {
+      if (!active) return;
       void createSessionFromUrl(authClient, url)
-        .then((result) => { if (result === 'recovery') setRecovering(true); })
-        .catch((error) => Alert.alert('Secure link could not be opened', error instanceof Error ? error.message : 'Please request a new link.'));
+        .then(result => {
+          if (active && result.kind === 'recovery'
+              && currentSession.current?.user.id === result.session.user.id
+              && currentSession.current.access_token === result.session.access_token) {
+            setRecoveryOwner(result.session.user.id);
+          }
+        })
+        .catch(() => { if (active) Alert.alert('Secure link could not be opened', 'Please request a new link.'); });
     };
     void Linking.getInitialURL().then((url) => { if (url) handleUrl(url); });
     const linkSubscription = Linking.addEventListener('url', ({ url }) => handleUrl(url));
     return () => {
+      active = false;
+      currentSession.current = null;
       data.subscription.unsubscribe();
       linkSubscription.remove();
     };
@@ -135,7 +155,7 @@ export default function App() {
   if (!cloudConfiguration.ready) return <CloudSetupScreen missing={cloudConfiguration.missing} />;
   if (booting) return <Loading label="Opening your private tank…" />;
   if (!session) return <AuthScreen client={requireSupabase()} />;
-  return <><TankApp key={session.user.id} session={session} />{recovering && <RecoverySheet key={session.user.id} client={requireSupabase()} onDone={() => setRecovering(false)} />}</>;
+  return <><TankApp key={session.user.id} session={session} />{recoveryOwner === session.user.id && <RecoverySheet key={session.user.id} client={requireSupabase()} onDone={() => setRecoveryOwner(owner => owner === session.user.id ? null : owner)} />}</>;
 }
 
 function TankApp({ session, publicAccess = false }: { session?: Session; publicAccess?: boolean }) {
