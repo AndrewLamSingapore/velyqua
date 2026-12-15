@@ -10,7 +10,7 @@
 
 ## 初次访问
 
-VELYQUA（维澜）帮助水族饲养者记录水质测试与观察、追踪照护历史并查看可解释的照护建议。例如，记录测量值后可以了解缺失或过期证据如何影响置信度。
+VELYQUA（维澜）是一款淡水水族记录与照护指导应用。记录水质测试或观察，查看照护历史，并了解缺失或过期测量如何影响指导的置信度。可先体验访客教学流程，再录入自己的记录。
 
 [打开水族应用](https://velyqua.vercel.app/) · [产品介绍](https://velyqua-website.vercel.app/) · [本地决策实验室](README.md#local-synthetic-decision-laboratory)
 
