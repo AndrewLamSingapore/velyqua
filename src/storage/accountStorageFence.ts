@@ -1,0 +1,37 @@
+/** Serialize device-local storage operations per account. A confirmed deletion
+ * closes admission synchronously, drains any already-running operation, and
+ * then removes the account's bytes. Failed cleanup stays fenced and is retryable.
+ * Scope: this JavaScript process only; not a cross-tab or server-side lock.
+ */
+export function createAccountStorageFence() {
+  const tails = new Map<string, Promise<void>>();
+  const closed = new Set<string>();
+
+  function enqueue<T>(accountId: string, task: () => Promise<T>): Promise<T> {
+    const result = (tails.get(accountId) ?? Promise.resolve()).then(task);
+    const tail = result.then(() => undefined, () => undefined);
+    tails.set(accountId, tail);
+    void tail.then(() => { if (tails.get(accountId) === tail) tails.delete(accountId); });
+    return result;
+  }
+
+  function requireAccount(accountId: string) {
+    if (!accountId.trim()) throw new Error('A non-empty account id is required.');
+  }
+
+  return {
+    async run<T>(accountId: string, task: () => Promise<T>): Promise<T> {
+      requireAccount(accountId);
+      if (closed.has(accountId)) throw new Error('Local account storage is closed for deletion.');
+      return enqueue(accountId, async () => {
+        if (closed.has(accountId)) throw new Error('Local account storage is closed for deletion.');
+        return task();
+      });
+    },
+    async remove<T>(accountId: string, task: () => Promise<T>): Promise<T> {
+      requireAccount(accountId);
+      closed.add(accountId);
+      return enqueue(accountId, task);
+    },
+  };
+}

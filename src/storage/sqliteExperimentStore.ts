@@ -1,3 +1,4 @@
+import { createAccountStorageFence } from './accountStorageFence';
 import {
   ExperimentExecution,
   validateExperimentExecution,
@@ -444,6 +445,8 @@ export class AccountExperimentSqliteStore {
   }
 }
 
+const storageFence = createAccountStorageFence();
+
 let storePromise: Promise<AccountExperimentSqliteStore> | undefined;
 
 async function openStore(): Promise<AccountExperimentSqliteStore> {
@@ -465,7 +468,9 @@ export async function saveExperimentExecutionSqlite(
   accountId: string,
   execution: ExperimentExecution,
 ): Promise<ExperimentExecution> {
-  return (await openStore()).persistExecution(accountId, execution);
+  return storageFence.run(requireAccountId(accountId), async () => {
+    return (await openStore()).persistExecution(accountId, execution);
+  });
 }
 
 export async function loadExperimentExecutionSqlite(
@@ -479,7 +484,9 @@ export async function saveExperimentObservationSqlite(
   accountId: string,
   observation: VelyquaObservation,
 ): Promise<VelyquaObservation> {
-  return (await openStore()).persistObservation(accountId, observation);
+  return storageFence.run(requireAccountId(accountId), async () => {
+    return (await openStore()).persistObservation(accountId, observation);
+  });
 }
 
 export async function listExperimentObservationsSqlite(
@@ -498,11 +505,15 @@ export async function markExperimentOutboxFailureSqlite(
   operationId: string,
   message: string,
 ): Promise<void> {
-  await (await openStore()).markFailure(accountId, operationId, message);
+  return storageFence.run(requireAccountId(accountId), async () => {
+    await (await openStore()).markFailure(accountId, operationId, message);
+  });
 }
 
 export async function acknowledgeExperimentOutboxSqlite(accountId: string, operationId: string): Promise<void> {
-  await (await openStore()).acknowledge(accountId, operationId);
+  return storageFence.run(requireAccountId(accountId), async () => {
+    await (await openStore()).acknowledge(accountId, operationId);
+  });
 }
 
 export async function exportExperimentDataSqlite(accountId: string): Promise<ExperimentAccountExport> {
@@ -510,5 +521,7 @@ export async function exportExperimentDataSqlite(accountId: string): Promise<Exp
 }
 
 export async function removeUserExperimentDataSqlite(accountId: string): Promise<void> {
-  await (await openStore()).deleteAccount(accountId);
+  return storageFence.remove(requireAccountId(accountId), async () => {
+    await (await openStore()).deleteAccount(accountId);
+  });
 }

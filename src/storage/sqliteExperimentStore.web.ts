@@ -1,3 +1,4 @@
+import { createAccountStorageFence } from './accountStorageFence';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ExperimentExecution,
@@ -56,7 +57,7 @@ const ALLOWED_TRANSITIONS: Record<ExecutionState, ExecutionState[]> = {
   rejected: [],
 };
 
-const accountQueues = new Map<string, Promise<void>>();
+const storageFence = createAccountStorageFence();
 
 function requireAccountId(accountId: string): string {
   const normalized = accountId.trim();
@@ -135,19 +136,8 @@ async function saveState(accountId: string, state: WebExperimentState): Promise<
   await AsyncStorage.setItem(accountKey(accountId), canonicalJson(state));
 }
 
-async function withAccountLock<T>(accountId: string, task: () => Promise<T>): Promise<T> {
-  const previous = accountQueues.get(accountId) ?? Promise.resolve();
-  let release = () => {};
-  const current = new Promise<void>((resolve) => { release = resolve; });
-  const queued = previous.then(() => current);
-  accountQueues.set(accountId, queued);
-  await previous;
-  try {
-    return await task();
-  } finally {
-    release();
-    if (accountQueues.get(accountId) === queued) accountQueues.delete(accountId);
-  }
+function withAccountLock<T>(accountId: string, task: () => Promise<T>): Promise<T> {
+  return storageFence.run(accountId, task);
 }
 
 function assertSameExecutionIdentity(previous: ExperimentExecution, next: ExperimentExecution): void {
@@ -362,7 +352,7 @@ export async function exportExperimentDataSqlite(accountId: string): Promise<Exp
 
 export async function removeUserExperimentDataSqlite(accountId: string): Promise<void> {
   const account = requireAccountId(accountId);
-  await withAccountLock(account, async () => {
+  await storageFence.remove(account, async () => {
     await AsyncStorage.removeItem(accountKey(account));
   });
 }

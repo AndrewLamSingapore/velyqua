@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const storage = vi.hoisted(() => ({
   getItem: vi.fn<(key: string) => Promise<string | null>>(),
-  setItem: vi.fn<(key: string, value: string) => Promise<void>>()
+  setItem: vi.fn<(key: string, value: string) => Promise<void>>(),
+  removeItem: vi.fn<(key: string) => Promise<void>>()
 }));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: storage }));
 vi.mock('./sqliteExperimentStore', () => ({ removeUserExperimentDataSqlite: vi.fn() }));
 
-import { loadTankRecordSqlite, saveTankRecordSqlite } from './sqliteTankStore.web';
+import { loadTankRecordSqlite, saveTankRecordSqlite, removeUserTankDataSqlite } from './sqliteTankStore.web';
 import { createStarterRecord } from './tankStore';
 
 describe('web account record recovery', () => {
@@ -15,6 +16,8 @@ describe('web account record recovery', () => {
     storage.getItem.mockReset();
     storage.setItem.mockReset();
     storage.setItem.mockResolvedValue(undefined);
+    storage.removeItem.mockReset();
+    storage.removeItem.mockResolvedValue(undefined);
   });
   it('creates a blank starter only for a genuinely missing record', async () => {
     storage.getItem.mockResolvedValue(null);
@@ -49,4 +52,25 @@ describe('web account record recovery', () => {
     await saveTankRecordSqlite('owner', record);
     expect(storage.setItem).toHaveBeenCalledOnce();
   });
+});
+
+it('drains an already-running initialization before confirmed account deletion and blocks resurrection', async () => {
+  const account = 'deleted-race-owner';
+  let release!: () => void;
+  let entered!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  storage.getItem.mockResolvedValue(null);
+  storage.setItem.mockImplementationOnce(async () => { entered(); await waiting; });
+  const loading = loadTankRecordSqlite(account);
+  await started;
+  const deleting = removeUserTankDataSqlite(account);
+  await expect(saveTankRecordSqlite(account, createStarterRecord())).rejects.toThrow('closed for deletion');
+  expect(storage.removeItem).not.toHaveBeenCalled();
+  release();
+  await loading;
+  await deleting;
+  expect(storage.removeItem).toHaveBeenCalledExactlyOnceWith(`@velyqua/web/${account}/primary-tank/v2`);
+  await expect(loadTankRecordSqlite(account)).rejects.toThrow('closed for deletion');
+  expect(storage.setItem).toHaveBeenCalledOnce();
 });
