@@ -12,7 +12,7 @@
 
 ## First-time visitor
 
-VELYQUA helps aquarium keepers record water tests and observations, track care history and review explainable care guidance. For example, a keeper can record a measurement and see how missing or stale evidence affects confidence.
+VELYQUA is a freshwater aquarium record and care-guidance application. Record a water test or observation, review care history and see how missing or stale measurements change confidence in the guidance. Start with the guest educational walkthrough before entering your own records.
 
 [Open the aquarium app](https://velyqua.vercel.app/) · [Product introduction](https://velyqua-website.vercel.app/) · [Local decision lab](#local-synthetic-decision-laboratory)
 
