@@ -36,10 +36,6 @@ import {
 import { mergeTankSnapshots } from './src/sync/merge';
 import { syncTankRecordWithRetry } from './src/sync/tankSync';
 import { changedSince, createCommitQueue } from './src/sync/commitQueue';
-import {
-  primeBridgeConfigured,
-  syncPrimeOwnerBridge
-} from './src/integrations/primeCloudBridge';
 import { colors } from './src/theme';
 import { ProductDashboard } from './src/product/Dashboard';
 import { profileLabels } from './src/product/tankDisplay';
@@ -95,7 +91,6 @@ const syncLabels: Record<SyncState, string> = {
 };
 
 const makeId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-const primeBridgeUrl = process.env.EXPO_PUBLIC_VELYQUA_BRIDGE_URL?.trim();
 const publicAccessMode = Platform.OS === 'web' && process.env.EXPO_PUBLIC_PUBLIC_ACCESS_MODE !== 'false';
 const publicAccountId = 'public-device-guest';
 
@@ -157,7 +152,6 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   const recordRef = useRef<LocalTankRecord | null>(null);
   const syncingRef = useRef(false);
   const resyncRef = useRef(false);
-  const primeSyncingRef = useRef(false);
   const activeRef = useRef(false);
 
   useLayoutEffect(() => {
@@ -166,21 +160,6 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   }, []);
   const commitQueue = useRef(createCommitQueue()).current;
   // recordRef is updated only at load or after a successful durable commit.
-
-  const syncPrime = useCallback(async () => {
-    if (!activeRef.current || publicAccess || !client || !session || !primeBridgeConfigured(primeBridgeUrl) || primeSyncingRef.current) return;
-    primeSyncingRef.current = true;
-    try {
-      await syncPrimeOwnerBridge(client, session.user.id, primeBridgeUrl);
-    } catch (error) {
-      console.warn(
-        'PRIME owner bridge sync is pending:',
-        error instanceof Error ? error.message : String(error)
-      );
-    } finally {
-      primeSyncingRef.current = false;
-    }
-  }, [client, publicAccess, session]);
 
   const sync = useCallback(async () => {
     if (!activeRef.current) return;
@@ -207,7 +186,7 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
       const dataClient = ownerBoundTankClient(accountId, session, () => activeRef.current);
       const outcome = await syncTankRecordWithRetry(dataClient, accountId, startedWith);
       if (!activeRef.current) return;
-      const committed = await commitQueue.run(async () => {
+      await commitQueue.run(async () => {
         if (!activeRef.current) return false;
         const current = recordRef.current;
         if (!current) throw new Error('Tank history is unavailable. Sync stopped.');
@@ -232,7 +211,6 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
         setSyncState(changedWhileSyncing ? 'local' : 'synced');
         return true;
       });
-      if (committed && activeRef.current) void syncPrime();
     } catch (error) {
       if (!activeRef.current) return;
       const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
@@ -252,7 +230,7 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
         setTimeout(() => { void syncRef.current(); }, 0);
       }
     }
-  }, [accountId, client, commitQueue, publicAccess, session, syncPrime]);
+  }, [accountId, client, commitQueue, publicAccess, session]);
   const syncRef = useRef(sync);
   useLayoutEffect(() => { syncRef.current = sync; }, [sync]);
 
