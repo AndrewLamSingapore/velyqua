@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -139,7 +139,7 @@ export default function App() {
   if (!cloudConfiguration.ready) return <CloudSetupScreen missing={cloudConfiguration.missing} />;
   if (booting) return <Loading label="Opening your private tank…" />;
   if (!session) return <AuthScreen client={requireSupabase()} />;
-  return <><TankApp session={session} />{recovering && <RecoverySheet client={requireSupabase()} onDone={() => setRecovering(false)} />}</>;
+  return <><TankApp key={session.user.id} session={session} />{recovering && <RecoverySheet client={requireSupabase()} onDone={() => setRecovering(false)} />}</>;
 }
 
 function TankApp({ session, publicAccess = false }: { session?: Session; publicAccess?: boolean }) {
@@ -156,14 +156,21 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   const syncingRef = useRef(false);
   const resyncRef = useRef(false);
   const primeSyncingRef = useRef(false);
+  const activeRef = useRef(false);
+
+  // Fence callbacks at the account-view commit boundary, before passive cleanup.
+  useLayoutEffect(() => {
+    activeRef.current = true;
+    return () => { activeRef.current = false; resyncRef.current = false; };
+  }, []);
 
   useEffect(() => { recordRef.current = record; }, [record]);
 
   const syncPrime = useCallback(async () => {
-    if (publicAccess || !client || !session || !primeBridgeConfigured(primeBridgeUrl) || primeSyncingRef.current) return;
+    if (!activeRef.current || publicAccess || !client || !primeBridgeConfigured(primeBridgeUrl) || primeSyncingRef.current) return;
     primeSyncingRef.current = true;
     try {
-      await syncPrimeOwnerBridge(client, session.user.id, primeBridgeUrl);
+      await syncPrimeOwnerBridge(client, accountId, primeBridgeUrl);
     } catch (error) {
       console.warn(
         'PRIME owner bridge sync is pending:',
@@ -172,10 +179,11 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
     } finally {
       primeSyncingRef.current = false;
     }
-  }, [client, publicAccess, session]);
+  }, [client, publicAccess, accountId]);
 
   const sync = useCallback(async () => {
-    if (publicAccess || !client || !session) {
+    if (!activeRef.current) return;
+    if (publicAccess || !client) {
       setSyncState('local');
       return;
     }
@@ -190,11 +198,13 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
     setSyncError(undefined);
     try {
       const network = await NetInfo.fetch();
+      if (!activeRef.current) return;
       if (!network.isConnected || network.isInternetReachable === false) {
         setSyncState('offline');
         return;
       }
-      const outcome = await syncTankRecordWithRetry(client, session.user.id, startedWith);
+      const outcome = await syncTankRecordWithRetry(client, accountId, startedWith);
+      if (!activeRef.current) return;
       const current = recordRef.current;
       const changedWhileSyncing = Boolean(current && current.localUpdatedAt !== startedWith.localUpdatedAt);
       const next: LocalTankRecord = changedWhileSyncing && current
@@ -206,39 +216,41 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
             pending: true
           }
         : outcome.record;
-      await saveTankRecordSqlite(session.user.id, next, {
+      await saveTankRecordSqlite(accountId, next, {
         enqueue: next.pending,
         clearOutbox: !next.pending
       });
+      if (!activeRef.current) return;
       recordRef.current = next;
       setRecord(next);
       if (changedWhileSyncing) resyncRef.current = true;
       setSyncState(changedWhileSyncing ? 'local' : 'synced');
       void syncPrime();
     } catch (error) {
+      if (!activeRef.current) return;
       const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
         ? error.message
         : 'Unknown synchronisation error';
       setSyncError(message);
       setSyncState('error');
       try {
-        await markTankSyncFailureSqlite(session.user.id, message);
+        await markTankSyncFailureSqlite(accountId, message);
       } catch {
         // Preserve the original visible sync failure; a secondary diagnostic write cannot replace it.
       }
     } finally {
       syncingRef.current = false;
-      if (resyncRef.current) {
+      if (activeRef.current && resyncRef.current) {
         resyncRef.current = false;
         setTimeout(() => { void sync(); }, 0);
       }
     }
-  }, [client, publicAccess, session, syncPrime]);
+  }, [client, publicAccess, accountId, syncPrime]);
 
   useEffect(() => {
     let cancelled = false;
     loadTankRecordSqlite(accountId).then((loaded) => {
-      if (cancelled) return;
+      if (cancelled || !activeRef.current) return;
       recordRef.current = loaded;
       setRecord(loaded);
       setSyncState(publicAccess ? 'local' : loaded.pending ? 'local' : 'synced');
@@ -254,8 +266,9 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   }, [accountId, publicAccess, sync]);
 
   useEffect(() => {
-    if (publicAccess || !client || !session) return;
+    if (publicAccess || !client) return;
     const networkSubscription = NetInfo.addEventListener((state) => {
+      if (!activeRef.current) return;
       if (state.isConnected && state.isInternetReachable !== false) void sync();
       else setSyncState('offline');
     });
@@ -263,12 +276,12 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
       if (state === 'active') void sync();
     });
     const channel = client
-      .channel(`tank-documents:${session.user.id}`)
+      .channel(`tank-documents:${accountId}`)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
         table: 'tank_documents',
-        filter: `user_id=eq.${session.user.id}`
+        filter: `user_id=eq.${accountId}`
       }, () => { void sync(); })
       .subscribe();
     return () => {
@@ -276,13 +289,14 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
       appSubscription.remove();
       void client.removeChannel(channel);
     };
-  }, [client, publicAccess, session, sync]);
+  }, [client, publicAccess, accountId, sync]);
 
   const resolvingMissing = useRef(false);
   const updateTank = async (tank: Tank) => {
-    if (!recordRef.current) return;
+    if (!activeRef.current || !recordRef.current) throw new Error('Aquarium record is no longer available.');
     const next = markTankChanged(recordRef.current, tank);
     await saveTankRecordSqlite(accountId, next, { enqueue: !publicAccess });
+    if (!activeRef.current) return;
     recordRef.current = next;
     setRecord(next);
     setSyncState('local');
