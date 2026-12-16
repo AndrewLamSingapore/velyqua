@@ -17,23 +17,49 @@ export type SyncOutcome = {
   direction: 'uploaded' | 'downloaded' | 'merged' | 'unchanged';
 };
 
+// The shared client's session may change between constructing and sending a query.
+// Bind a server-verified token to each request so it cannot silently adopt
+// another account's credentials. RLS and the existing RPC still enforce ownership.
+async function ownerAuthorization(client: SupabaseClient, userId: string): Promise<string> {
+  const { data: { session }, error } = await client.auth.getSession();
+  if (error) throw error;
+  if (!session?.access_token || session.user.id !== userId) throw new Error('Aquarium sync account changed.');
+  const token = session.access_token;
+  const { data, error: verificationError } = await client.auth.getUser(token);
+  if (verificationError) throw verificationError;
+  if (data.user?.id !== userId) throw new Error('Aquarium sync account changed.');
+  return `Bearer ${token}`;
+}
+
+function verifyCloudOwner(row: CloudTankRow, userId: string, tankId: string): void {
+  if (row.user_id !== userId || row.id !== tankId || row.payload?.id !== tankId) {
+    throw new Error('Aquarium sync received a mismatched cloud record.');
+  }
+}
+
 async function fetchCloudTank(client: SupabaseClient, userId: string, tankId: string): Promise<CloudTankRow | null> {
+  const authorization = await ownerAuthorization(client, userId);
   const { data, error } = await client
     .from('tank_documents')
     .select('id,user_id,payload,client_updated_at,revision,updated_at')
     .eq('user_id', userId)
     .eq('id', tankId)
+    .setHeader('Authorization', authorization)
     .maybeSingle();
   if (error) throw error;
-  return data as CloudTankRow | null;
+  const row = data as CloudTankRow | null;
+  if (row) verifyCloudOwner(row, userId, tankId);
+  return row;
 }
 
 async function upload(
   client: SupabaseClient,
+  userId: string,
   record: LocalTankRecord,
   tank: Tank,
   clientUpdatedAt: string
 ): Promise<LocalTankRecord> {
+  const authorization = await ownerAuthorization(client, userId);
   const expectedRevision = record.lastCloudRevision ?? 0;
   const { data, error } = await client
     .rpc('save_tank_document', {
@@ -42,21 +68,25 @@ async function upload(
       p_client_updated_at: clientUpdatedAt,
       p_expected_revision: expectedRevision
     })
+    .setHeader('Authorization', authorization)
     .single();
   if (error) throw error;
-  const saved = data as Pick<CloudTankRow, 'payload' | 'client_updated_at' | 'revision'>;
+  const saved = data as CloudTankRow;
+  if (!saved) throw new Error('Aquarium sync received no cloud receipt.');
+  verifyCloudOwner(saved, userId, tank.id);
   return markTankSynced(record, saved.payload, saved.revision, saved.client_updated_at);
 }
 
 async function uploadMerged(
   client: SupabaseClient,
+  userId: string,
   record: LocalTankRecord,
   cloud: CloudTankRow,
   merged: Tank,
   clientUpdatedAt: string
 ): Promise<LocalTankRecord> {
   const withCloudRevision = { ...record, lastCloudRevision: cloud.revision };
-  return upload(client, withCloudRevision, merged, clientUpdatedAt);
+  return upload(client, userId, withCloudRevision, merged, clientUpdatedAt);
 }
 
 export async function syncTankRecord(
@@ -67,7 +97,7 @@ export async function syncTankRecord(
   const cloud = await fetchCloudTank(client, userId, local.tank.id);
   if (!cloud) {
     const tank = { ...local.tank, updatedAt: local.localUpdatedAt };
-    return { record: await upload(client, local, tank, local.localUpdatedAt), direction: 'uploaded' };
+    return { record: await upload(client, userId, local, tank, local.localUpdatedAt), direction: 'uploaded' };
   }
 
   // A newly installed device begins with sample data. If the owner already has
@@ -84,7 +114,7 @@ export async function syncTankRecord(
     const merged = mergeTankSnapshots(local.tank, cloud.payload);
     const now = new Date().toISOString();
     return {
-      record: await uploadMerged(client, local, cloud, merged, now),
+      record: await uploadMerged(client, userId, local, cloud, merged, now),
       direction: 'merged'
     };
   }
@@ -92,7 +122,7 @@ export async function syncTankRecord(
   if (local.pending) {
     const tank = { ...local.tank, updatedAt: local.localUpdatedAt };
     return {
-      record: await upload(client, { ...local, lastCloudRevision: cloud.revision }, tank, local.localUpdatedAt),
+      record: await upload(client, userId, { ...local, lastCloudRevision: cloud.revision }, tank, local.localUpdatedAt),
       direction: 'uploaded'
     };
   }
@@ -135,7 +165,7 @@ export async function syncTankRecordWithRetry(
     }
     const merged = mergeTankSnapshots(local.tank, cloud.payload);
     return {
-      record: await uploadMerged(client, local, cloud, merged, new Date().toISOString()),
+      record: await uploadMerged(client, userId, local, cloud, merged, new Date().toISOString()),
       direction: 'merged'
     };
   }
