@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { LocalTankRecord } from '../storage/tankStore';
 import { syncTankRecord } from './tankSync';
 
@@ -93,7 +93,7 @@ describe('syncTankRecord', () => {
       error: null
     }));
     const readHeader = vi.fn().mockReturnValue({ maybeSingle });
-  const eq2 = vi.fn().mockReturnValue({ setHeader: readHeader });
+    const eq2 = vi.fn().mockReturnValue({ setHeader: readHeader });
     const eq1 = vi.fn().mockReturnValue({ eq: eq2 });
     const select = vi.fn().mockReturnValue({ eq: eq1 });
     const from = vi.fn().mockReturnValue({ select });
@@ -104,7 +104,7 @@ describe('syncTankRecord', () => {
         error: null
       }));
     const writeHeader = vi.fn().mockReturnValue({ single });
-  const rpc = vi.fn().mockReturnValue({ setHeader: writeHeader });
+    const rpc = vi.fn().mockReturnValue({ setHeader: writeHeader });
     const record = { ...local(), lastCloudRevision: 1 };
     const outcome = await (await import('./tankSync')).syncTankRecordWithRetry(
       { from, rpc, auth: ownerAuth() } as unknown as SupabaseClient,
@@ -188,4 +188,61 @@ it('refuses an unexpected owner in the cloud write receipt', async () => {
   const { client, single } = clientWithCloud(null);
   single.mockResolvedValueOnce({ data: { id: 'tank-1', user_id: 'owner-2', payload: local().tank, revision: 1 }, error: null });
   await expect(syncTankRecord(client, 'owner-1', local())).rejects.toThrow('mismatched cloud record');
+});
+
+describe('installed Supabase SDK account-bound transport', () => {
+  function transportFixture(switchOnVerification: number) {
+    const calls: { path: string; authorization: string | null; method: string }[] = [];
+    let activeOwner = 'owner-1';
+    let verifications = 0;
+    const client = createClient('https://sync-fixture.invalid', 'fixture-public-key', {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: {
+        fetch: async (input, init) => {
+          const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+          const headers = new Headers(init?.headers);
+          calls.push({ path: url.pathname, authorization: headers.get('Authorization'), method: init?.method ?? 'GET' });
+          if (url.pathname === '/rest/v1/tank_documents') {
+            return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } });
+          }
+          if (url.pathname === '/rest/v1/rpc/save_tank_document') {
+            return new Response(JSON.stringify({
+              id: 'tank-1', user_id: 'owner-1', payload: local().tank,
+              revision: 1, client_updated_at: local().localUpdatedAt, updated_at: local().localUpdatedAt
+            }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          }
+          throw new Error('Unexpected fixture transport path: ' + url.pathname);
+        }
+      }
+    });
+    vi.spyOn(client.auth, 'getSession').mockImplementation(async () => ({
+      data: { session: { user: { id: activeOwner }, access_token: 'fixture-' + activeOwner } },
+      error: null
+    }) as Awaited<ReturnType<typeof client.auth.getSession>>);
+    vi.spyOn(client.auth, 'getUser').mockImplementation(async token => {
+      const verifiedOwner = token === 'fixture-owner-1' ? 'owner-1' : 'owner-2';
+      if (++verifications === switchOnVerification) activeOwner = 'owner-2';
+      return { data: { user: { id: verifiedOwner } }, error: null } as Awaited<ReturnType<typeof client.auth.getUser>>;
+    });
+    return { client, calls, activeOwner: () => activeOwner };
+  }
+
+  it('retains the verified write Authorization header when the shared SDK session changes before dispatch', async () => {
+    const fixture = transportFixture(2);
+    const outcome = await syncTankRecord(fixture.client, 'owner-1', local());
+    expect(fixture.activeOwner()).toBe('owner-2');
+    expect(outcome.record.pending).toBe(false);
+    expect(fixture.calls).toEqual([
+      { path: '/rest/v1/tank_documents', authorization: 'Bearer fixture-owner-1', method: 'GET' },
+      { path: '/rest/v1/rpc/save_tank_document', authorization: 'Bearer fixture-owner-1', method: 'POST' }
+    ]);
+  });
+
+  it('retains the verified read header and refuses a subsequent write under the changed account', async () => {
+    const fixture = transportFixture(1);
+    await expect(syncTankRecord(fixture.client, 'owner-1', local())).rejects.toThrow('account changed');
+    expect(fixture.calls).toEqual([
+      { path: '/rest/v1/tank_documents', authorization: 'Bearer fixture-owner-1', method: 'GET' }
+    ]);
+  });
 });
