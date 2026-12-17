@@ -22,7 +22,7 @@ export function PublicProofExperience() {
       <View style={styles.headingCopy}>
         <Text style={styles.eyebrow}>EXPLORE THE IDEA · INTERACTIVE WALKTHROUGH</Text>
         <Text style={styles.title}>From a water test to a more informed decision.</Text>
-        <Text style={styles.body}>Follow one fictional aquarium-care scenario. At Compare, try removing an oxygen measurement to see how missing evidence limits interpretation.</Text>
+        <Text style={styles.body}>Start with a fictional water test. Select Compare and remove an oxygen reading to see why missing evidence changes the guidance. Then explore Respond and Learn.</Text>
       </View>
       <View style={styles.badge}><Text style={styles.badgeText}>SYNTHETIC EXAMPLE</Text></View>
     </View>

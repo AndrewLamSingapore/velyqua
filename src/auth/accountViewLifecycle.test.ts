@@ -23,8 +23,9 @@ describe('integrated account view lifecycle contract', () => {
     expect(tankApp).toContain('const activeRef = useRef(false);');
     expect(tankApp).toContain('activeRef.current = false; resyncRef.current = false;');
     expect(tankApp).toContain('const network = await NetInfo.fetch();\n      if (!activeRef.current) return;');
-    expect(tankApp).toContain('ownerBoundTankClient(accountId, session, () => activeRef.current)');
-    expect(tankApp).toContain('await syncTankRecordWithRetry(dataClient, accountId, startedWith);\n      if (!activeRef.current) return;');
+    expect(tankApp).toContain('[accountId, client, commitQueue, publicAccess]');
+    expect(tankApp).not.toContain('ownerBoundTankClient');
+    expect(tankApp).toContain('await syncTankRecordWithRetry(client, accountId, startedWith, () => activeRef.current);\n      if (!activeRef.current) return;');
     expect(tankApp).toContain('clearOutbox: !next.pending\n        });\n        if (!activeRef.current) return false;');
   });
 });

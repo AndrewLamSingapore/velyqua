@@ -21,7 +21,7 @@ import { AuthScreen } from './src/auth/AuthScreen';
 import { CloudSetupScreen } from './src/auth/CloudSetupScreen';
 import { createSessionFromUrl } from './src/auth/deepLink';
 import { RecoverySheet } from './src/auth/RecoverySheet';
-import { cloudConfiguration, ownerBoundTankClient, requireSupabase, supabase } from './src/cloud/supabase';
+import { cloudConfiguration, requireSupabase, supabase } from './src/cloud/supabase';
 import { Button } from './src/components';
 import { Activity, Reading, Tank, WaterParameter, SampleSource, sampleSourceLabel } from './src/domain/types';
 import {
@@ -183,7 +183,7 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
 
   const sync = useCallback(async () => {
     if (!activeRef.current) return;
-    if (publicAccess || !client || !session) {
+    if (publicAccess || !client) {
       setSyncState('local');
       return;
     }
@@ -203,8 +203,7 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
         setSyncState('offline');
         return;
       }
-      const dataClient = ownerBoundTankClient(accountId, session, () => activeRef.current);
-      const outcome = await syncTankRecordWithRetry(dataClient, accountId, startedWith);
+      const outcome = await syncTankRecordWithRetry(client, accountId, startedWith, () => activeRef.current);
       if (!activeRef.current) return;
       await commitQueue.run(async () => {
         if (!activeRef.current) return false;
@@ -250,7 +249,7 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
         setTimeout(() => { void syncRef.current(); }, 0);
       }
     }
-  }, [accountId, client, commitQueue, publicAccess, session]);
+  }, [accountId, client, commitQueue, publicAccess]);
   const syncRef = useRef(sync);
   useLayoutEffect(() => { syncRef.current = sync; }, [sync]);
 
