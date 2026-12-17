@@ -65,9 +65,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - name: Wait for the Git-connected deployment
-        if: github.event_name == 'push'
-        run: sleep 45
       - run: npm run smoke:production
         env:
+          VELYQUA_EXPECTED_REVISION: ${{ github.event_name == 'push' && github.sha || '' }}
           VELYQUA_PRODUCTION_URL: ${{ vars.VELYQUA_PRODUCTION_URL || 'https://velyqua.vercel.app' }}
