@@ -12,6 +12,8 @@ describe('integrated account view lifecycle contract', () => {
     expect(app).toContain('<TankApp key={session.user.id} session={session} />');
     expect(app).toContain('recoveryOwner === session.user.id');
     expect(app).toContain('<RecoverySheet key={session.user.id}');
+    expect(app).toContain('updateRecoveryPassword(requireSupabase(), session, password,');
+    expect(app).toContain('currentSession.current.access_token === session.access_token');
   });
   it('keeps load and subscription effects independent of token refresh', () => {
     expect(tankApp).toContain('[accountId, publicAccess, loadAttempt]');

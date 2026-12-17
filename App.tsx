@@ -21,7 +21,7 @@ import { AuthScreen } from './src/auth/AuthScreen';
 import { CloudSetupScreen } from './src/auth/CloudSetupScreen';
 import { createSessionFromUrl } from './src/auth/deepLink';
 import { RecoverySheet } from './src/auth/RecoverySheet';
-import { cloudConfiguration, requireSupabase, supabase } from './src/cloud/supabase';
+import { cloudConfiguration, requireSupabase, supabase, updateRecoveryPassword } from './src/cloud/supabase';
 import { Button } from './src/components';
 import { Activity, Reading, Tank, WaterParameter, SampleSource, sampleSourceLabel } from './src/domain/types';
 import {
@@ -155,7 +155,7 @@ export default function App() {
   if (!cloudConfiguration.ready) return <CloudSetupScreen missing={cloudConfiguration.missing} />;
   if (booting) return <Loading label="Opening your private tank…" />;
   if (!session) return <AuthScreen client={requireSupabase()} />;
-  return <><TankApp key={session.user.id} session={session} />{recoveryOwner === session.user.id && <RecoverySheet key={session.user.id} client={requireSupabase()} onDone={() => setRecoveryOwner(owner => owner === session.user.id ? null : owner)} />}</>;
+  return <><TankApp key={session.user.id} session={session} />{recoveryOwner === session.user.id && <RecoverySheet key={session.user.id} onUpdate={password => updateRecoveryPassword(requireSupabase(), session, password, () => currentSession.current?.user.id === session.user.id && currentSession.current.access_token === session.access_token)} onDone={() => { if (currentSession.current?.user.id === session.user.id && currentSession.current.access_token === session.access_token) setRecoveryOwner(owner => owner === session.user.id ? null : owner); }} />}</>;
 }
 
 function TankApp({ session, publicAccess = false }: { session?: Session; publicAccess?: boolean }) {

@@ -1,23 +1,33 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SupabaseClient } from '@supabase/supabase-js';
 import { Button } from '../components';
 import { colors } from '../theme';
 
-export function RecoverySheet({ client, onDone }: { client: SupabaseClient; onDone: () => void }) {
+export function RecoverySheet({ onUpdate, onDone }: { onUpdate: (password: string) => Promise<boolean>; onDone: () => void }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+  const active = useRef(false);
+  const pending = useRef(false);
+  useLayoutEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
 
   const update = async () => {
     if (password.length < 8) return Alert.alert('Password too short', 'Use at least 8 characters.');
     if (password !== confirm) return Alert.alert('Passwords do not match', 'Enter the same new password twice.');
+    if (!active.current || pending.current) return;
+    pending.current = true;
     setBusy(true);
-    const { error } = await client.auth.updateUser({ password });
-    setBusy(false);
-    if (error) return Alert.alert('Could not update password', error.message);
-    Alert.alert('Password updated', 'Your new password is ready to use.');
-    onDone();
+    try {
+      const current = await onUpdate(password);
+      if (!active.current || !current) return;
+      Alert.alert('Password updated', 'Your new password is ready to use.');
+      onDone();
+    } catch {
+      if (active.current) Alert.alert('Could not confirm password update', 'Please request a new secure link.');
+    } finally {
+      pending.current = false;
+      if (active.current) setBusy(false);
+    }
   };
 
   return <View style={styles.overlay}><View style={styles.sheet}>
