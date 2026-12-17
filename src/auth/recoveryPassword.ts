@@ -11,7 +11,7 @@ export async function recoverOwnerPassword(options: {
   verifyOwner: VerifyOwner;
   url: string;
   publishableKey: string;
-  transport?: typeof fetch;
+  transport?: (url: string, init: RequestInit) => Promise<Response>;
 }): Promise<boolean> {
   const { session, password, active, verifyOwner, url, publishableKey, transport = fetch } = options;
   const owner = session.user.id;
