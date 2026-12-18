@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAccountStorageFence } from './accountStorageFence';
+import { createAccountStorageFence, createPersistentDeletionMarker } from './accountStorageFence';
 
 describe('account storage deletion fence', () => {
   it('drains a running write, rejects queued and future writes, and allows another owner', async () => {
@@ -45,5 +45,22 @@ describe('deletion failure isolation', () => {
     await expect(fence.remove('owner-a', async () => 'cleanup retried')).resolves.toBe('cleanup retried');
     await expect(fence.run('owner-b', peer)).resolves.toBe('peer preserved');
     expect(peer).toHaveBeenCalledTimes(2);
+  });
+});
+
+
+describe('persistent deletion marker adapter', () => {
+  it('retains owner-specific admission denial across adapter reconstruction', async () => {
+    const bytes = new Map<string, string>();
+    const storage = { getItem: async (key: string) => bytes.get(key) ?? null, setItem: async (key: string, value: string) => { bytes.set(key, value); } };
+    await createPersistentDeletionMarker(storage).close('owner/a');
+    const restarted = createPersistentDeletionMarker(storage);
+    await expect(restarted.requireOpen('owner/a')).rejects.toThrow('closed for deletion');
+    await expect(restarted.requireOpen('owner/b')).resolves.toBeUndefined();
+  });
+  it('propagates unavailable storage rather than granting admission', async () => {
+    const marker = createPersistentDeletionMarker({ getItem: async () => { throw new Error('storage unavailable'); }, setItem: async () => { throw new Error('storage unavailable'); } });
+    await expect(marker.requireOpen('owner')).rejects.toThrow('storage unavailable');
+    await expect(marker.close('owner')).rejects.toThrow('storage unavailable');
   });
 });

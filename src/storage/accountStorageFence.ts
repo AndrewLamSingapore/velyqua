@@ -35,3 +35,22 @@ export function createAccountStorageFence() {
     },
   };
 }
+
+/** Persistent admission marker adapter. Call only after confirmed cloud deletion.
+ * Storage failures propagate; this is not a cross-process transaction lock.
+ */
+export function createPersistentDeletionMarker(storage: {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+}) {
+  function key(accountId: string) {
+    if (!accountId.trim()) throw new Error('A non-empty account id is required.');
+    return '@velyqua/deletion-fence/v1/' + encodeURIComponent(accountId);
+  }
+  return {
+    async close(accountId: string) { await storage.setItem(key(accountId), 'closed'); },
+    async requireOpen(accountId: string) {
+      if (await storage.getItem(key(accountId)) !== null) throw new Error('Local account storage is closed for deletion.');
+    }
+  };
+}
