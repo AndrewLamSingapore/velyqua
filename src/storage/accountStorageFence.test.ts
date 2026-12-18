@@ -33,3 +33,17 @@ describe('account storage deletion fence', () => {
     await expect(fence.remove('a', async () => 'removed')).resolves.toBe('removed');
   });
 });
+
+
+describe('deletion failure isolation', () => {
+  it('keeps a failed deletion fenced without blocking a peer account or its subsequent writes', async () => {
+    const fence = createAccountStorageFence();
+    const peer = vi.fn(async () => 'peer preserved');
+    await expect(fence.remove('owner-a', async () => { throw new Error('interrupted cleanup'); })).rejects.toThrow('interrupted cleanup');
+    await expect(fence.run('owner-a', async () => 'resurrected')).rejects.toThrow('closed for deletion');
+    await expect(fence.run('owner-b', peer)).resolves.toBe('peer preserved');
+    await expect(fence.remove('owner-a', async () => 'cleanup retried')).resolves.toBe('cleanup retried');
+    await expect(fence.run('owner-b', peer)).resolves.toBe('peer preserved');
+    expect(peer).toHaveBeenCalledTimes(2);
+  });
+});
