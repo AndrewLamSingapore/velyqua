@@ -57,9 +57,12 @@ export async function removeUserTankDataSqlite(accountId: string): Promise<void>
 }
 
 /** Resume only a locally recorded, confirmed deletion; never infer deletion from auth failure. */
-export async function resumePendingAccountCleanupSqlite(accountId: string): Promise<boolean> {
+export async function resumePendingAccountCleanupSqlite(accountId: string, verifyConfirmedDeletion: (accountId: string) => Promise<boolean>): Promise<boolean> {
   requireAccountId(accountId);
   if (!await deletionMarker.needsCleanup(accountId)) return false;
+  if (await verifyConfirmedDeletion(accountId) !== true) {
+    throw new Error('Confirmed deletion authorization is required for cleanup recovery.');
+  }
   await removeUserTankDataSqlite(accountId);
   return true;
 }
