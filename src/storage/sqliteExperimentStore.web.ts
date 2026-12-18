@@ -1,4 +1,4 @@
-import { createAccountStorageFence, createPersistentDeletionMarker } from './accountStorageFence';
+import { createAccountStorageFence, createPersistentDeletionMarker, createBrowserAccountCoordinator } from './accountStorageFence';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ExperimentExecution,
@@ -58,6 +58,7 @@ const ALLOWED_TRANSITIONS: Record<ExecutionState, ExecutionState[]> = {
 };
 
 const storageFence = createAccountStorageFence();
+const coordinate = createBrowserAccountCoordinator(typeof navigator === 'undefined' ? undefined : navigator.locks);
 const deletionMarker = createPersistentDeletionMarker(AsyncStorage);
 
 function requireAccountId(accountId: string): string {
@@ -140,7 +141,7 @@ async function saveState(accountId: string, state: WebExperimentState): Promise<
 }
 
 function withAccountLock<T>(accountId: string, task: () => Promise<T>): Promise<T> {
-  return storageFence.run(accountId, task);
+  return storageFence.run(accountId, () => coordinate('experiment:' + accountId, task));
 }
 
 function assertSameExecutionIdentity(previous: ExperimentExecution, next: ExperimentExecution): void {
@@ -355,8 +356,8 @@ export async function exportExperimentDataSqlite(accountId: string): Promise<Exp
 
 export async function removeUserExperimentDataSqlite(accountId: string): Promise<void> {
   const account = requireAccountId(accountId);
-  await storageFence.remove(account, async () => {
+  await storageFence.remove(account, () => coordinate('experiment:' + account, async () => {
     await deletionMarker.close(account);
     await AsyncStorage.removeItem(accountKey(account));
-  });
+  }));
 }

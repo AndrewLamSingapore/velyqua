@@ -6,6 +6,7 @@ const storage = vi.hoisted(() => ({
   removeItem: vi.fn<(key: string) => Promise<void>>()
 }));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: storage }));
+vi.hoisted(() => { vi.stubGlobal('navigator', { locks: { request: async (_name: string, task: () => Promise<unknown>) => task() } }); });
 vi.mock('./sqliteExperimentStore', () => ({ removeUserExperimentDataSqlite: vi.fn() }));
 
 import { loadTankRecordSqlite, saveTankRecordSqlite, removeUserTankDataSqlite } from './sqliteTankStore.web';

@@ -1,10 +1,11 @@
-import { createAccountStorageFence, createPersistentDeletionMarker } from './accountStorageFence';
+import { createAccountStorageFence, createPersistentDeletionMarker, createBrowserAccountCoordinator } from './accountStorageFence';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createStarterRecord, LocalTankRecord } from './tankStore';
 import { parseLocalTankRecord } from './localTankValidation';
 import { removeUserExperimentDataSqlite } from './sqliteExperimentStore';
 
 const storageFence = createAccountStorageFence();
+const coordinate = createBrowserAccountCoordinator(typeof navigator === 'undefined' ? undefined : navigator.locks);
 const deletionMarker = createPersistentDeletionMarker(AsyncStorage);
 
 const accountKey = (accountId: string) => `@velyqua/web/${accountId}/primary-tank/v2`;
@@ -14,7 +15,7 @@ function requireAccountId(accountId: string): void {
 }
 
 export async function loadTankRecordSqlite(accountId: string): Promise<LocalTankRecord> {
-  return storageFence.run(accountId, async () => {
+  return storageFence.run(accountId, () => coordinate('tank:' + accountId, async () => {
     requireAccountId(accountId);
     await deletionMarker.requireOpen(accountId);
     const raw = await AsyncStorage.getItem(accountKey(accountId));
@@ -22,7 +23,7 @@ export async function loadTankRecordSqlite(accountId: string): Promise<LocalTank
     const starter = createStarterRecord();
     await AsyncStorage.setItem(accountKey(accountId), JSON.stringify(starter));
     return starter;
-  });
+  }));
 }
 
 export async function saveTankRecordSqlite(
@@ -30,7 +31,7 @@ export async function saveTankRecordSqlite(
   record: LocalTankRecord,
   _options: { enqueue?: boolean; clearOutbox?: boolean } = {}
 ): Promise<void> {
-  return storageFence.run(accountId, async () => {
+  return storageFence.run(accountId, () => coordinate('tank:' + accountId, async () => {
     requireAccountId(accountId);
     await deletionMarker.requireOpen(accountId);
     const serialized = JSON.stringify(record);
@@ -38,7 +39,7 @@ export async function saveTankRecordSqlite(
     const existing = await AsyncStorage.getItem(accountKey(accountId));
     if (existing !== null) parseLocalTankRecord(existing, 'Existing web account record');
     await AsyncStorage.setItem(accountKey(accountId), serialized);
-  });
+  }));
 }
 
 export async function markTankSyncFailureSqlite(_accountId: string, _message: string): Promise<void> {
@@ -46,10 +47,10 @@ export async function markTankSyncFailureSqlite(_accountId: string, _message: st
 }
 
 export async function removeUserTankDataSqlite(accountId: string): Promise<void> {
-  return storageFence.remove(accountId, async () => {
+  return storageFence.remove(accountId, () => coordinate('tank:' + accountId, async () => {
     requireAccountId(accountId);
     await deletionMarker.close(accountId);
     await removeUserExperimentDataSqlite(accountId);
     await AsyncStorage.removeItem(accountKey(accountId));
-  });
+  }));
 }
