@@ -81,3 +81,39 @@ describe('browser account coordinator contract', () => {
     expect(task).not.toHaveBeenCalled();
   });
 });
+
+
+describe('coordinated deletion across independent clients', () => {
+  it('drains a delayed writer, denies resurrection and preserves peer progress', async () => {
+    const tails = new Map<string, Promise<void>>();
+    const locks = { request<T>(name: string, task: () => Promise<T>): Promise<T> {
+      const result = (tails.get(name) ?? Promise.resolve()).then(task);
+      tails.set(name, result.then(() => undefined, () => undefined));
+      return result;
+    } };
+    const bytes = new Map<string, string>();
+    const storage = { getItem: async (key: string) => bytes.get(key) ?? null, setItem: async (key: string, value: string) => { bytes.set(key, value); } };
+    const first = createBrowserAccountCoordinator(locks);
+    const second = createBrowserAccountCoordinator(locks);
+    const marker = createPersistentDeletionMarker(storage);
+    let release!: () => void;
+    let entered!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const write = first('tank:owner-a', async () => {
+      await marker.requireOpen('owner-a'); entered(); await waiting; bytes.set('tank-a', 'old');
+    });
+    await started;
+    const deletion = second('tank:owner-a', async () => {
+      await marker.close('owner-a'); bytes.delete('tank-a');
+    });
+    const late = first('tank:owner-a', async () => {
+      await marker.requireOpen('owner-a'); bytes.set('tank-a', 'resurrected');
+    });
+    const rejected = expect(late).rejects.toThrow('closed for deletion');
+    await second('tank:owner-b', async () => { await marker.requireOpen('owner-b'); bytes.set('tank-b', 'preserved'); });
+    release(); await write; await deletion; await rejected;
+    expect(bytes.has('tank-a')).toBe(false);
+    expect(bytes.get('tank-b')).toBe('preserved');
+  });
+});
