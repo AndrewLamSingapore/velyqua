@@ -54,3 +54,16 @@ export function createPersistentDeletionMarker(storage: {
     }
   };
 }
+
+/** Shared browser lock namespace for all account storage domains. No silent
+ * fallback: callers must explicitly handle browsers without Web Locks.
+ */
+export function createBrowserAccountCoordinator(locks: {
+  request<T>(name: string, callback: () => Promise<T>): Promise<T>;
+} | undefined) {
+  return async function coordinate<T>(accountId: string, task: () => Promise<T>): Promise<T> {
+    if (!accountId.trim()) throw new Error('A non-empty account id is required.');
+    if (!locks) throw new Error('Cross-tab account storage coordination unavailable.');
+    return locks.request('velyqua:account-storage:v1:' + encodeURIComponent(accountId), task);
+  };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAccountStorageFence, createPersistentDeletionMarker } from './accountStorageFence';
+import { createAccountStorageFence, createPersistentDeletionMarker, createBrowserAccountCoordinator } from './accountStorageFence';
 
 describe('account storage deletion fence', () => {
   it('drains a running write, rejects queued and future writes, and allows another owner', async () => {
@@ -62,5 +62,22 @@ describe('persistent deletion marker adapter', () => {
     const marker = createPersistentDeletionMarker({ getItem: async () => { throw new Error('storage unavailable'); }, setItem: async () => { throw new Error('storage unavailable'); } });
     await expect(marker.requireOpen('owner')).rejects.toThrow('storage unavailable');
     await expect(marker.close('owner')).rejects.toThrow('storage unavailable');
+  });
+});
+
+
+describe('browser account coordinator contract', () => {
+  it('uses the same owner lock across independently constructed coordinators', async () => {
+    const request = vi.fn(async (_name: string, task: () => Promise<unknown>) => task());
+    const locks = { request: request as <T>(name: string, task: () => Promise<T>) => Promise<T> };
+    await createBrowserAccountCoordinator(locks)('owner/a', async () => 1);
+    await createBrowserAccountCoordinator(locks)('owner/a', async () => 2);
+    await createBrowserAccountCoordinator(locks)('owner/b', async () => 3);
+    expect(request.mock.calls.map(call => call[0])).toEqual(['velyqua:account-storage:v1:owner%2Fa', 'velyqua:account-storage:v1:owner%2Fa', 'velyqua:account-storage:v1:owner%2Fb']);
+  });
+  it('does not execute uncoordinated operations when locks are unavailable', async () => {
+    const task = vi.fn(async () => 1);
+    await expect(createBrowserAccountCoordinator(undefined)('owner', task)).rejects.toThrow('coordination unavailable');
+    expect(task).not.toHaveBeenCalled();
   });
 });
