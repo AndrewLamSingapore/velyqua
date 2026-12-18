@@ -1,4 +1,5 @@
-import { createAccountStorageFence } from './accountStorageFence';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createAccountStorageFence, createPersistentDeletionMarker } from './accountStorageFence';
 import {
   ExperimentExecution,
   validateExperimentExecution,
@@ -446,6 +447,7 @@ export class AccountExperimentSqliteStore {
 }
 
 const storageFence = createAccountStorageFence();
+const deletionMarker = createPersistentDeletionMarker(AsyncStorage);
 
 let storePromise: Promise<AccountExperimentSqliteStore> | undefined;
 
@@ -469,6 +471,7 @@ export async function saveExperimentExecutionSqlite(
   execution: ExperimentExecution,
 ): Promise<ExperimentExecution> {
   return storageFence.run(requireAccountId(accountId), async () => {
+    await deletionMarker.requireOpen(accountId);
     return (await openStore()).persistExecution(accountId, execution);
   });
 }
@@ -477,6 +480,7 @@ export async function loadExperimentExecutionSqlite(
   accountId: string,
   experimentId: string,
 ): Promise<ExperimentExecution | null> {
+  await deletionMarker.requireOpen(accountId);
   return (await openStore()).loadExecution(accountId, experimentId);
 }
 
@@ -485,6 +489,7 @@ export async function saveExperimentObservationSqlite(
   observation: VelyquaObservation,
 ): Promise<VelyquaObservation> {
   return storageFence.run(requireAccountId(accountId), async () => {
+    await deletionMarker.requireOpen(accountId);
     return (await openStore()).persistObservation(accountId, observation);
   });
 }
@@ -493,10 +498,12 @@ export async function listExperimentObservationsSqlite(
   accountId: string,
   experimentId?: string,
 ): Promise<VelyquaObservation[]> {
+  await deletionMarker.requireOpen(accountId);
   return (await openStore()).listObservations(accountId, experimentId);
 }
 
 export async function listExperimentOutboxSqlite(accountId: string): Promise<IntegrationOutboxOperation[]> {
+  await deletionMarker.requireOpen(accountId);
   return (await openStore()).listPending(accountId);
 }
 
@@ -506,22 +513,26 @@ export async function markExperimentOutboxFailureSqlite(
   message: string,
 ): Promise<void> {
   return storageFence.run(requireAccountId(accountId), async () => {
+    await deletionMarker.requireOpen(accountId);
     await (await openStore()).markFailure(accountId, operationId, message);
   });
 }
 
 export async function acknowledgeExperimentOutboxSqlite(accountId: string, operationId: string): Promise<void> {
   return storageFence.run(requireAccountId(accountId), async () => {
+    await deletionMarker.requireOpen(accountId);
     await (await openStore()).acknowledge(accountId, operationId);
   });
 }
 
 export async function exportExperimentDataSqlite(accountId: string): Promise<ExperimentAccountExport> {
+  await deletionMarker.requireOpen(accountId);
   return (await openStore()).exportAccount(accountId);
 }
 
 export async function removeUserExperimentDataSqlite(accountId: string): Promise<void> {
   return storageFence.remove(requireAccountId(accountId), async () => {
+    await deletionMarker.close(accountId);
     await (await openStore()).deleteAccount(accountId);
   });
 }

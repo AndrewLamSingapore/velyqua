@@ -1,4 +1,4 @@
-import { createAccountStorageFence } from './accountStorageFence';
+import { createAccountStorageFence, createPersistentDeletionMarker } from './accountStorageFence';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Tank } from '../domain/types';
 import { removeUserExperimentDataSqlite } from './sqliteExperimentStore';
@@ -323,6 +323,7 @@ export class AccountSqliteStore {
 }
 
 const storageFence = createAccountStorageFence();
+const deletionMarker = createPersistentDeletionMarker(AsyncStorage);
 
 let storePromise: Promise<AccountSqliteStore> | undefined;
 
@@ -372,6 +373,7 @@ async function readImportCandidate(accountId: string, store: AccountSqliteStore)
 
 export async function loadTankRecordSqlite(accountId: string): Promise<LocalTankRecord> {
   return storageFence.run(accountId, async () => {
+    await deletionMarker.requireOpen(accountId);
     const store = await openStore();
     const existing = await store.load(accountId);
     if (existing) return existing;
@@ -392,6 +394,7 @@ export async function saveTankRecordSqlite(
   options: { enqueue?: boolean; clearOutbox?: boolean } = {}
 ): Promise<void> {
   return storageFence.run(accountId, async () => {
+    await deletionMarker.requireOpen(accountId);
     const store = await openStore();
     await store.persist(accountId, record, {
       enqueue: options.enqueue ?? record.pending,
@@ -402,6 +405,7 @@ export async function saveTankRecordSqlite(
 
 export async function markTankSyncFailureSqlite(accountId: string, message: string): Promise<void> {
   return storageFence.run(accountId, async () => {
+    await deletionMarker.requireOpen(accountId);
     const store = await openStore();
     await store.markFailure(accountId, message);
   });
@@ -409,6 +413,7 @@ export async function markTankSyncFailureSqlite(accountId: string, message: stri
 
 export async function removeUserTankDataSqlite(accountId: string): Promise<void> {
   return storageFence.remove(accountId, async () => {
+    await deletionMarker.close(accountId);
     requireAccountId(accountId);
     const store = await openStore();
     const marker = await AsyncStorage.getItem(LEGACY_MIGRATION_OWNER_KEY);
