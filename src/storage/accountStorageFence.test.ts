@@ -117,3 +117,20 @@ describe('coordinated deletion across independent clients', () => {
     expect(bytes.get('tank-b')).toBe('preserved');
   });
 });
+
+
+describe('persistent cleanup lifecycle', () => {
+  it('distinguishes interrupted cleanup from completed cleanup across restart without reopening access', async () => {
+    const bytes = new Map<string, string>();
+    const storage = { getItem: async (key: string) => bytes.get(key) ?? null, setItem: async (key: string, value: string) => { bytes.set(key, value); } };
+    await createPersistentDeletionMarker(storage).close('owner-a');
+    const restarted = createPersistentDeletionMarker(storage);
+    expect(await restarted.needsCleanup('owner-a')).toBe(true);
+    expect(await restarted.needsCleanup('owner-b')).toBe(false);
+    await restarted.complete('owner-a');
+    const recovered = createPersistentDeletionMarker(storage);
+    expect(await recovered.needsCleanup('owner-a')).toBe(false);
+    await expect(recovered.requireOpen('owner-a')).rejects.toThrow('closed for deletion');
+    await expect(recovered.requireOpen('owner-b')).resolves.toBeUndefined();
+  });
+});

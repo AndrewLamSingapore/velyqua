@@ -72,7 +72,8 @@ describe('web account record recovery', () => {
     await deleting;
     expect(storage.removeItem).toHaveBeenCalledExactlyOnceWith(`@velyqua/web/${account}/primary-tank/v2`);
     await expect(loadTankRecordSqlite(account)).rejects.toThrow('closed for deletion');
-    expect(storage.setItem).toHaveBeenCalledTimes(2);
+    expect(storage.setItem).toHaveBeenCalledTimes(3);
+    expect(storage.setItem).toHaveBeenLastCalledWith(`@velyqua/deletion-fence/v1/${account}`, 'cleaned');
   });
 });
 
