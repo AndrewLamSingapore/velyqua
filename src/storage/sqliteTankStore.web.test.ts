@@ -20,7 +20,7 @@ describe('web account record recovery', () => {
     storage.removeItem.mockResolvedValue(undefined);
   });
   it('creates a blank starter only for a genuinely missing record', async () => {
-    storage.getItem.mockResolvedValue(null);
+    storage.getItem.mockImplementation(async key => key.startsWith('@velyqua/deletion-fence/') ? null : null);
     const record = await loadTankRecordSqlite('owner');
     expect(record.tank.volumeLitres).toBeNull();
     expect(record.tank.activities).toEqual([]);
@@ -30,7 +30,7 @@ describe('web account record recovery', () => {
     const starter = createStarterRecord();
     for (const raw of ['', '{bad', 'null', JSON.stringify({ ...starter, pending: 'false' }),
       JSON.stringify({ ...starter, tank: { ...starter.tank, volumeLitres: '90' } })]) {
-      storage.getItem.mockResolvedValue(raw);
+      storage.getItem.mockImplementation(async key => key.startsWith('@velyqua/deletion-fence/') ? null : raw);
       await expect(loadTankRecordSqlite('owner')).rejects.toMatchObject({name: 'MalformedLocalDataError'});
       expect(storage.setItem).not.toHaveBeenCalled();
     }
@@ -38,14 +38,14 @@ describe('web account record recovery', () => {
   it('refuses to overwrite malformed existing bytes even with a valid candidate', async () => {
     const candidate = createStarterRecord();
     for (const raw of ['', '{bad', 'null', JSON.stringify({ ...candidate, lastCloudRevision: -1 })]) {
-      storage.getItem.mockResolvedValue(raw);
+      storage.getItem.mockImplementation(async key => key.startsWith('@velyqua/deletion-fence/') ? null : raw);
       await expect(saveTankRecordSqlite('owner', candidate)).rejects.toMatchObject({name: 'MalformedLocalDataError'});
       expect(storage.setItem).not.toHaveBeenCalled();
     }
   });
   it('loads valid historical records and refuses malformed writes', async () => {
     const record = { ...createStarterRecord(), tank: { ...createStarterRecord().tank, volumeLitres: 90 } };
-    storage.getItem.mockResolvedValue(JSON.stringify(record));
+    storage.getItem.mockImplementation(async key => key.startsWith('@velyqua/deletion-fence/') ? null : JSON.stringify(record));
     expect(await loadTankRecordSqlite('owner')).toEqual(record);
     await expect(saveTankRecordSqlite('owner', { ...record, localUpdatedAt: 'bad' })).rejects.toMatchObject({name: 'MalformedLocalDataError'});
     expect(storage.setItem).not.toHaveBeenCalled();
@@ -59,7 +59,7 @@ describe('web account record recovery', () => {
     let entered!: () => void;
     const waiting = new Promise<void>(resolve => { release = resolve; });
     const started = new Promise<void>(resolve => { entered = resolve; });
-    storage.getItem.mockResolvedValue(null);
+    storage.getItem.mockImplementation(async key => key.startsWith('@velyqua/deletion-fence/') ? null : null);
     storage.setItem.mockImplementationOnce(async () => { entered(); await waiting; });
     const loading = loadTankRecordSqlite(account);
     await started;
@@ -71,6 +71,16 @@ describe('web account record recovery', () => {
     await deleting;
     expect(storage.removeItem).toHaveBeenCalledExactlyOnceWith(`@velyqua/web/${account}/primary-tank/v2`);
     await expect(loadTankRecordSqlite(account)).rejects.toThrow('closed for deletion');
-    expect(storage.setItem).toHaveBeenCalledOnce();
+    expect(storage.setItem).toHaveBeenCalledTimes(2);
   });
+});
+
+
+it('rejects a persisted deletion marker even without an in-memory fence', async () => {
+  storage.getItem.mockReset();
+  storage.setItem.mockClear();
+  storage.getItem.mockImplementation(async key => key === '@velyqua/deletion-fence/v1/restarted-owner' ? 'closed' : null);
+  await expect(loadTankRecordSqlite('restarted-owner')).rejects.toThrow('closed for deletion');
+  await expect(saveTankRecordSqlite('restarted-owner', createStarterRecord())).rejects.toThrow('closed for deletion');
+  expect(storage.setItem).not.toHaveBeenCalled();
 });

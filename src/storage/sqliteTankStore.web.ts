@@ -1,10 +1,11 @@
-import { createAccountStorageFence } from './accountStorageFence';
+import { createAccountStorageFence, createPersistentDeletionMarker } from './accountStorageFence';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createStarterRecord, LocalTankRecord } from './tankStore';
 import { parseLocalTankRecord } from './localTankValidation';
 import { removeUserExperimentDataSqlite } from './sqliteExperimentStore';
 
 const storageFence = createAccountStorageFence();
+const deletionMarker = createPersistentDeletionMarker(AsyncStorage);
 
 const accountKey = (accountId: string) => `@velyqua/web/${accountId}/primary-tank/v2`;
 
@@ -15,6 +16,7 @@ function requireAccountId(accountId: string): void {
 export async function loadTankRecordSqlite(accountId: string): Promise<LocalTankRecord> {
   return storageFence.run(accountId, async () => {
     requireAccountId(accountId);
+    await deletionMarker.requireOpen(accountId);
     const raw = await AsyncStorage.getItem(accountKey(accountId));
     if (raw !== null) return parseLocalTankRecord(raw, 'Web account record');
     const starter = createStarterRecord();
@@ -30,6 +32,7 @@ export async function saveTankRecordSqlite(
 ): Promise<void> {
   return storageFence.run(accountId, async () => {
     requireAccountId(accountId);
+    await deletionMarker.requireOpen(accountId);
     const serialized = JSON.stringify(record);
     parseLocalTankRecord(serialized, 'Record to persist');
     const existing = await AsyncStorage.getItem(accountKey(accountId));
@@ -45,6 +48,7 @@ export async function markTankSyncFailureSqlite(_accountId: string, _message: st
 export async function removeUserTankDataSqlite(accountId: string): Promise<void> {
   return storageFence.remove(accountId, async () => {
     requireAccountId(accountId);
+    await deletionMarker.close(accountId);
     await removeUserExperimentDataSqlite(accountId);
     await AsyncStorage.removeItem(accountKey(accountId));
   });
