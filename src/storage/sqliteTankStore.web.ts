@@ -55,3 +55,11 @@ export async function removeUserTankDataSqlite(accountId: string): Promise<void>
     await deletionMarker.complete(accountId);
   }));
 }
+
+/** Resume only a locally recorded, confirmed deletion; never infer deletion from auth failure. */
+export async function resumePendingAccountCleanupSqlite(accountId: string): Promise<boolean> {
+  requireAccountId(accountId);
+  if (!await deletionMarker.needsCleanup(accountId)) return false;
+  await removeUserTankDataSqlite(accountId);
+  return true;
+}
