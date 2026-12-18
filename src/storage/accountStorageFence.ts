@@ -49,6 +49,11 @@ export function createPersistentDeletionMarker(storage: {
   }
   return {
     async close(accountId: string) { await storage.setItem(key(accountId), 'closed'); },
+    async complete(accountId: string) { await storage.setItem(key(accountId), 'cleaned'); },
+    async needsCleanup(accountId: string) {
+      const value = await storage.getItem(key(accountId));
+      return value !== null && value !== 'cleaned';
+    },
     async requireOpen(accountId: string) {
       if (await storage.getItem(key(accountId)) !== null) throw new Error('Local account storage is closed for deletion.');
     }

@@ -52,5 +52,6 @@ export async function removeUserTankDataSqlite(accountId: string): Promise<void>
     await deletionMarker.close(accountId);
     await removeUserExperimentDataSqlite(accountId);
     await AsyncStorage.removeItem(accountKey(accountId));
+    await deletionMarker.complete(accountId);
   }));
 }

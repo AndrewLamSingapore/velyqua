@@ -432,5 +432,6 @@ export async function removeUserTankDataSqlite(accountId: string): Promise<void>
     if (ownsLegacy) await AsyncStorage.removeItem(LEGACY_TANK_KEY);
     await store.deleteAccount(accountId, marker);
     if (marker === accountId) await AsyncStorage.removeItem(LEGACY_MIGRATION_OWNER_KEY);
+    await deletionMarker.complete(accountId);
   });
 }
