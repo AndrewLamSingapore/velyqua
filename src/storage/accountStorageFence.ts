@@ -52,7 +52,9 @@ export function createPersistentDeletionMarker(storage: {
     async complete(accountId: string) { await storage.setItem(key(accountId), 'cleaned'); },
     async needsCleanup(accountId: string) {
       const value = await storage.getItem(key(accountId));
-      return value !== null && value !== 'cleaned';
+      if (value === null || value === 'cleaned') return false;
+      if (value === 'closed') return true;
+      throw new Error('Unrecognized deletion marker; manual recovery review required.');
     },
     async requireOpen(accountId: string) {
       if (await storage.getItem(key(accountId)) !== null) throw new Error('Local account storage is closed for deletion.');

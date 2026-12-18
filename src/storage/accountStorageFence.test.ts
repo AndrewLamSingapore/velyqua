@@ -134,3 +134,12 @@ describe('persistent cleanup lifecycle', () => {
     await expect(recovered.requireOpen('owner-b')).resolves.toBeUndefined();
   });
 });
+
+
+it('blocks access but never authorizes cleanup from an unrecognized marker', async () => {
+  const storage = { getItem: async () => 'corrupt-marker', setItem: vi.fn(async () => {}) };
+  const marker = createPersistentDeletionMarker(storage);
+  await expect(marker.requireOpen('owner')).rejects.toThrow('closed for deletion');
+  await expect(marker.needsCleanup('owner')).rejects.toThrow('manual recovery review required');
+  expect(storage.setItem).not.toHaveBeenCalled();
+});
