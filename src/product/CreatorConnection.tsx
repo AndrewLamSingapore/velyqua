@@ -10,7 +10,6 @@ const projects: Array<[string, string, string]> = [
 ];
 
 export function CreatorConnection() {
-  const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState('');
   const open = (url: string) => { setError(''); void Linking.openURL(url).catch(() => setError('The link could not open. Please try again when connected.')); };
   return <View style={s.card}>
@@ -22,8 +21,8 @@ export function CreatorConnection() {
       <Pressable accessibilityRole="link" onPress={() => open('https://www.linkedin.com/in/lam-teck-sing-andrew-79886719')} style={s.secondary}><Text style={s.secondaryText}>Connect on LinkedIn ↗</Text></Pressable>
     </View>
     <Text style={s.note}>Working software prototype. Physical sensor validation is still in progress.</Text>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={s.explore}><Text style={s.secondaryText}>{expanded ? '−' : '+'} Explore Andrew’s other projects</Text></Pressable>
-    {expanded && <View style={s.projects}>{projects.map(([title, description, url]) => <Pressable key={title} accessibilityRole="link" onPress={() => open(url)} style={s.project}><Text style={s.projectTitle}>{title} ↗</Text><Text style={s.projectText}>{description}</Text></Pressable>)}</View>}
+    <Text accessibilityRole="header" style={s.secondaryText}>Related projects</Text>
+    <View style={s.projects}>{projects.map(([title, description, url]) => <Pressable key={title} accessibilityRole="link" onPress={() => open(url)} style={s.project}><Text style={s.projectTitle}>{title} ↗</Text><Text style={s.projectText}>{description}</Text></Pressable>)}</View>
     {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
   </View>;
 }
