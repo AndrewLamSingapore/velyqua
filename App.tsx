@@ -21,7 +21,7 @@ import { AuthScreen } from './src/auth/AuthScreen';
 import { CloudSetupScreen } from './src/auth/CloudSetupScreen';
 import { createSessionFromUrl } from './src/auth/deepLink';
 import { RecoverySheet } from './src/auth/RecoverySheet';
-import { cloudConfiguration, requireSupabase, supabase } from './src/cloud/supabase';
+import { cloudConfiguration, requireSupabase, supabase, updateRecoveryPassword } from './src/cloud/supabase';
 import { Button } from './src/components';
 import { Activity, Reading, Tank, WaterParameter, SampleSource, sampleSourceLabel } from './src/domain/types';
 import {
@@ -35,10 +35,7 @@ import {
 } from './src/storage/sqliteTankStore';
 import { mergeTankSnapshots } from './src/sync/merge';
 import { syncTankRecordWithRetry } from './src/sync/tankSync';
-import {
-  primeBridgeConfigured,
-  syncPrimeOwnerBridge
-} from './src/integrations/primeCloudBridge';
+import { changedSince, createCommitQueue } from './src/sync/commitQueue';
 import { colors } from './src/theme';
 import { ProductDashboard } from './src/product/Dashboard';
 import { profileLabels } from './src/product/tankDisplay';
@@ -94,14 +91,14 @@ const syncLabels: Record<SyncState, string> = {
 };
 
 const makeId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-const primeBridgeUrl = process.env.EXPO_PUBLIC_VELYQUA_BRIDGE_URL?.trim();
 const publicAccessMode = Platform.OS === 'web' && process.env.EXPO_PUBLIC_PUBLIC_ACCESS_MODE !== 'false';
 const publicAccountId = 'public-device-guest';
 
 export default function App() {
   const [booting, setBooting] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
-  const [recovering, setRecovering] = useState(false);
+  const [recoveryOwner, setRecoveryOwner] = useState<string | null>(null);
+  const currentSession = useRef<Session | null>(null);
 
   useEffect(() => {
     if (Platform.OS === 'web') registerPwa();
@@ -114,22 +111,41 @@ export default function App() {
       setBooting(false);
       return;
     }
-    authClient.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+    let active = true;
+    let receivedAuthEvent = false;
+    const { data } = authClient.auth.onAuthStateChange((event, nextSession) => {
+      if (!active) return;
+      receivedAuthEvent = true;
+      currentSession.current = nextSession;
+      setSession(nextSession);
+      setRecoveryOwner(owner => event === 'PASSWORD_RECOVERY'
+        ? nextSession?.user.id ?? null
+        : owner === nextSession?.user.id ? owner : null);
       setBooting(false);
     });
-    const { data } = authClient.auth.onAuthStateChange((event, nextSession) => {
-      setSession(nextSession);
-      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
-    });
+    void authClient.auth.getSession().then(({ data: initial }) => {
+      if (!active || receivedAuthEvent) return;
+      currentSession.current = initial.session;
+      setSession(initial.session);
+      setBooting(false);
+    }).catch(() => { if (active && !receivedAuthEvent) setBooting(false); });
     const handleUrl = (url: string) => {
+      if (!active) return;
       void createSessionFromUrl(authClient, url)
-        .then((result) => { if (result === 'recovery') setRecovering(true); })
-        .catch((error) => Alert.alert('Secure link could not be opened', error instanceof Error ? error.message : 'Please request a new link.'));
+        .then(result => {
+          if (active && result.kind === 'recovery'
+              && currentSession.current?.user.id === result.session.user.id
+              && currentSession.current.access_token === result.session.access_token) {
+            setRecoveryOwner(result.session.user.id);
+          }
+        })
+        .catch(() => { if (active) Alert.alert('Secure link could not be opened', 'Please request a new link.'); });
     };
     void Linking.getInitialURL().then((url) => { if (url) handleUrl(url); });
     const linkSubscription = Linking.addEventListener('url', ({ url }) => handleUrl(url));
     return () => {
+      active = false;
+      currentSession.current = null;
       data.subscription.unsubscribe();
       linkSubscription.remove();
     };
@@ -139,7 +155,7 @@ export default function App() {
   if (!cloudConfiguration.ready) return <CloudSetupScreen missing={cloudConfiguration.missing} />;
   if (booting) return <Loading label="Opening your private tank…" />;
   if (!session) return <AuthScreen client={requireSupabase()} />;
-  return <><TankApp key={session.user.id} session={session} />{recovering && <RecoverySheet client={requireSupabase()} onDone={() => setRecovering(false)} />}</>;
+  return <><TankApp key={session.user.id} session={session} />{recoveryOwner === session.user.id && <RecoverySheet key={session.user.id} onUpdate={password => updateRecoveryPassword(requireSupabase(), session, password, () => currentSession.current?.user.id === session.user.id && currentSession.current.access_token === session.access_token)} onDone={() => { if (currentSession.current?.user.id === session.user.id && currentSession.current.access_token === session.access_token) setRecoveryOwner(owner => owner === session.user.id ? null : owner); }} />}</>;
 }
 
 function TankApp({ session, publicAccess = false }: { session?: Session; publicAccess?: boolean }) {
@@ -152,34 +168,18 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   const [syncState, setSyncState] = useState<SyncState>('local');
   const [syncError, setSyncError] = useState<string>();
   const [loadError, setLoadError] = useState<string>();
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const recordRef = useRef<LocalTankRecord | null>(null);
   const syncingRef = useRef(false);
   const resyncRef = useRef(false);
-  const primeSyncingRef = useRef(false);
   const activeRef = useRef(false);
 
-  // Fence callbacks at the account-view commit boundary, before passive cleanup.
   useLayoutEffect(() => {
     activeRef.current = true;
     return () => { activeRef.current = false; resyncRef.current = false; };
   }, []);
-
-  useEffect(() => { recordRef.current = record; }, [record]);
-
-  const syncPrime = useCallback(async () => {
-    if (!activeRef.current || publicAccess || !client || !primeBridgeConfigured(primeBridgeUrl) || primeSyncingRef.current) return;
-    primeSyncingRef.current = true;
-    try {
-      await syncPrimeOwnerBridge(client, accountId, primeBridgeUrl);
-    } catch (error) {
-      console.warn(
-        'PRIME owner bridge sync is pending:',
-        error instanceof Error ? error.message : String(error)
-      );
-    } finally {
-      primeSyncingRef.current = false;
-    }
-  }, [client, publicAccess, accountId]);
+  const commitQueue = useRef(createCommitQueue()).current;
+  // recordRef is updated only at load or after a successful durable commit.
 
   const sync = useCallback(async () => {
     if (!activeRef.current) return;
@@ -203,29 +203,33 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
         setSyncState('offline');
         return;
       }
-      const outcome = await syncTankRecordWithRetry(client, accountId, startedWith);
+      const outcome = await syncTankRecordWithRetry(client, accountId, startedWith, () => activeRef.current);
       if (!activeRef.current) return;
-      const current = recordRef.current;
-      const changedWhileSyncing = Boolean(current && current.localUpdatedAt !== startedWith.localUpdatedAt);
-      const next: LocalTankRecord = changedWhileSyncing && current
-        ? {
-            ...current,
-            tank: mergeTankSnapshots(current.tank, outcome.record.tank),
-            lastCloudRevision: outcome.record.lastCloudRevision,
-            lastSyncedAt: outcome.record.lastSyncedAt,
-            pending: true
-          }
-        : outcome.record;
-      await saveTankRecordSqlite(accountId, next, {
-        enqueue: next.pending,
-        clearOutbox: !next.pending
+      await commitQueue.run(async () => {
+        if (!activeRef.current) return false;
+        const current = recordRef.current;
+        if (!current) throw new Error('Tank history is unavailable. Sync stopped.');
+        const changedWhileSyncing = changedSince(startedWith, current);
+        const next: LocalTankRecord = changedWhileSyncing
+          ? {
+              ...current,
+              tank: mergeTankSnapshots(current.tank, outcome.record.tank),
+              lastCloudRevision: outcome.record.lastCloudRevision,
+              lastSyncedAt: outcome.record.lastSyncedAt,
+              pending: true
+            }
+          : outcome.record;
+        await saveTankRecordSqlite(accountId, next, {
+          enqueue: next.pending,
+          clearOutbox: !next.pending
+        });
+        if (!activeRef.current) return false;
+        recordRef.current = next;
+        setRecord(next);
+        if (changedWhileSyncing) resyncRef.current = true;
+        setSyncState(changedWhileSyncing ? 'local' : 'synced');
+        return true;
       });
-      if (!activeRef.current) return;
-      recordRef.current = next;
-      setRecord(next);
-      if (changedWhileSyncing) resyncRef.current = true;
-      setSyncState(changedWhileSyncing ? 'local' : 'synced');
-      void syncPrime();
     } catch (error) {
       if (!activeRef.current) return;
       const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
@@ -242,10 +246,12 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
       syncingRef.current = false;
       if (activeRef.current && resyncRef.current) {
         resyncRef.current = false;
-        setTimeout(() => { void sync(); }, 0);
+        setTimeout(() => { void syncRef.current(); }, 0);
       }
     }
-  }, [client, publicAccess, accountId, syncPrime]);
+  }, [accountId, client, commitQueue, publicAccess]);
+  const syncRef = useRef(sync);
+  useLayoutEffect(() => { syncRef.current = sync; }, [sync]);
 
   useEffect(() => {
     let cancelled = false;
@@ -253,27 +259,26 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
       if (cancelled || !activeRef.current) return;
       recordRef.current = loaded;
       setRecord(loaded);
+      setLoadError(undefined);
       setSyncState(publicAccess ? 'local' : loaded.pending ? 'local' : 'synced');
-      if (!publicAccess) setTimeout(() => { void sync(); }, 0);
-    }).catch((error) => {
-      if (!cancelled) {
-        const message = error instanceof Error ? error.message : 'Please restart VELYQUA.';
-        setLoadError(message);
-        Alert.alert('Tank history could not be opened safely', message);
+      if (!publicAccess) setTimeout(() => { void syncRef.current(); }, 0);
+    }).catch(() => {
+      if (!cancelled && activeRef.current) {
+        setLoadError('The local record could not be opened safely.');
       }
     });
     return () => { cancelled = true; };
-  }, [accountId, publicAccess, sync]);
+  }, [accountId, publicAccess, loadAttempt]);
 
   useEffect(() => {
     if (publicAccess || !client) return;
     const networkSubscription = NetInfo.addEventListener((state) => {
       if (!activeRef.current) return;
-      if (state.isConnected && state.isInternetReachable !== false) void sync();
+      if (state.isConnected && state.isInternetReachable !== false) void syncRef.current();
       else setSyncState('offline');
     });
     const appSubscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void sync();
+      if (state === 'active') void syncRef.current();
     });
     const channel = client
       .channel(`tank-documents:${accountId}`)
@@ -282,39 +287,50 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
         schema: 'public',
         table: 'tank_documents',
         filter: `user_id=eq.${accountId}`
-      }, () => { void sync(); })
+      }, () => { void syncRef.current(); })
       .subscribe();
     return () => {
       networkSubscription();
       appSubscription.remove();
       void client.removeChannel(channel);
     };
-  }, [client, publicAccess, accountId, sync]);
+  }, [client, publicAccess, accountId]);
 
   const resolvingMissing = useRef(false);
-  const updateTank = async (tank: Tank) => {
-    if (!activeRef.current || !recordRef.current) throw new Error('Aquarium record is no longer available.');
-    const next = markTankChanged(recordRef.current, tank);
-    await saveTankRecordSqlite(accountId, next, { enqueue: !publicAccess });
-    if (!activeRef.current) return;
-    recordRef.current = next;
-    setRecord(next);
-    setSyncState('local');
-    if (!publicAccess) void sync();
+  const updateTank = async (apply: (current: Tank) => Tank) => {
+    const committed = await commitQueue.run(async () => {
+      if (!activeRef.current || !recordRef.current) throw new Error('Tank history is unavailable. Update not saved.');
+      const current = recordRef.current;
+      const tank = apply(current.tank);
+      if (tank === current.tank) return false;
+      if (tank.id !== current.tank.id) throw new Error('Tank identity changed. Update not saved.');
+      const next = markTankChanged(current, tank);
+      await saveTankRecordSqlite(accountId, next, { enqueue: !publicAccess });
+      if (!activeRef.current) return false;
+      recordRef.current = next;
+      setRecord(next);
+      setSyncState('local');
+      return true;
+    });
+    if (committed && !publicAccess && activeRef.current) void syncRef.current();
   };
 
   const resolveMissing = async (id: string, outcome: 'fish_found' | 'livestock_loss' | 'breathing_resolved') => {
-    const current = recordRef.current?.tank;
-    const reported = current?.activities.find(item => item.type === (outcome === 'breathing_resolved' ? 'breathing_observation' : 'fish_missing') && item.id === id);
-    if (!current || !reported || resolvingMissing.current || current.activities.some(item => item.id === 'resolution-' + id)) return;
+    if (resolvingMissing.current) return;
     resolvingMissing.current = true;
     try {
-      const now = new Date().toISOString();
-      const event: Activity = { id: 'resolution-' + id, type: outcome, relatedRecordId: id,
-        ...(reported.breathing ? { breathing: { ...reported.breathing, active: false } } : {}),
-        missingFishName: reported.missingFishName, occurredAt: now, updatedAt: now,
-        note: outcome === 'breathing_resolved' ? 'Keeper marked the behavior resolved' : outcome === 'fish_found' ? 'Reported missing fish found' : 'Loss confirmed by keeper' };
-      await updateTank({ ...current, activities: [event, ...current.activities] });
+      await updateTank(current => {
+        const reported = current.activities.find(item => item.type === (outcome === 'breathing_resolved' ? 'breathing_observation' : 'fish_missing') && item.id === id);
+        if (!reported || current.activities.some(item => item.id === 'resolution-' + id)) return current;
+        const now = new Date().toISOString();
+        const event: Activity = { id: 'resolution-' + id, type: outcome, relatedRecordId: id,
+          ...(reported.breathing ? { breathing: { ...reported.breathing, active: false } } : {}),
+          missingFishName: reported.missingFishName, occurredAt: now, updatedAt: now,
+          note: outcome === 'breathing_resolved' ? 'Keeper marked the behavior resolved' : outcome === 'fish_found' ? 'Reported missing fish found' : 'Loss confirmed by keeper' };
+        return { ...current, activities: [event, ...current.activities] };
+      });
+    } catch (error) {
+      if (activeRef.current) Alert.alert('Update was not saved', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       resolvingMissing.current = false;
     }
@@ -322,8 +338,13 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
 
   if (loadError) {
     return <SafeAreaView style={styles.loading}>
-      <Text style={styles.loadingText}>Your local history was not replaced.</Text>
-      <Text style={styles.loadError}>{loadError}</Text>
+      <Text accessibilityRole="header" style={styles.loadingText}>Tank history needs recovery</Text>
+      <Text accessibilityRole="alert" style={styles.loadError}>{loadError}</Text>
+      <Text style={styles.loadError}>Retry opening the existing record. Do not clear app or browser data or reinstall before recovery review.</Text>
+      <Button label="Retry opening history" onPress={() => {
+        setLoadError(undefined);
+        setLoadAttempt(attempt => attempt + 1);
+      }} />
     </SafeAreaView>;
   }
   if (!record) return <Loading label="Preparing your aquarium history…" />;
@@ -345,11 +366,9 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
     <StatusBar style="dark" />
     <ProductDashboard onEditTank={() => setEditingTank(true)} onResolveMissing={resolveMissing} tank={tank} syncLabel={statusLabel} publicAccess={publicAccess} onQuickUpdate={() => setQuick(true)} onAccount={() => { if (!publicAccess) setAccount(true); }} />
     {editingTank && <TankDetailsSheet tank={tank} onClose={() => setEditingTank(false)} onSave={async (name, profile, volume) => {
-      const current = recordRef.current;
-      if (!current) throw new Error('Aquarium record is unavailable.');
-      await updateTank(updateTankDetails(current.tank, name, profile, volume));
+      await updateTank(current => updateTankDetails(current, name, profile, volume));
     }} />}
-    {quick && <QuickUpdate tank={tank} onClose={() => setQuick(false)} onSave={updateTank} />}
+    {quick && <QuickUpdate onClose={() => setQuick(false)} onSave={updateTank} />}
     {account && client && session && <AccountSheet client={client} session={session} syncLabel={statusLabel} onClose={() => setAccount(false)} onSync={sync} />}
   </SafeAreaView>;
 }
@@ -397,7 +416,7 @@ function TankDetailsSheet({ tank, onClose, onSave }: {
   </View></View>;
 }
 
-function QuickUpdate({ tank, onClose, onSave }: { tank: Tank; onClose: () => void; onSave: (tank: Tank) => Promise<void> }) {
+function QuickUpdate({ onClose, onSave }: { onClose: () => void; onSave: (apply: (tank: Tank) => Tank) => Promise<void> }) {
   const [mode, setMode] = useState<'water' | 'activity'>('water');
   const [parameter, setParameter] = useState<WaterParameter>('nitrate');
   const today = new Date();
@@ -421,7 +440,7 @@ function QuickUpdate({ tank, onClose, onSave }: { tank: Tank; onClose: () => voi
       const now = new Date().toISOString();
       if (mode === 'water' && (parameter === 'nitrite' || parameter === 'ammonia') && uncertain) {
         const activity: Activity = { id: makeId('activity'), type: parameter === 'nitrite' ? 'uncertain_nitrite' : 'uncertain_ammonia', sampleSource, occurredAt: now, updatedAt: now, note: `Uncertain ${parameter} test` };
-        await onSave({ ...tank, activities: [activity, ...tank.activities] });
+        await onSave(tank => ({ ...tank, activities: [activity, ...tank.activities] }));
       } else if (mode === 'water') {
         const number = Number(value);
         const [minimum, maximum] = parameterLimits[parameter];
@@ -430,7 +449,7 @@ function QuickUpdate({ tank, onClose, onSave }: { tank: Tank; onClose: () => voi
           return;
         }
         const reading: Reading = { sampleSource, id: makeId('reading'), parameter, value: number, unit: parameterUnits[parameter], observedAt: now, updatedAt: now, method: 'manual entry' };
-        await onSave({ ...tank, readings: [reading, ...tank.readings] });
+        await onSave(tank => ({ ...tank, readings: [reading, ...tank.readings] }));
       } else {
         const waterChangePercentage = activityType === 'water_change' && percentage.trim() !== '' ? Number(percentage) : undefined;
         if (waterChangePercentage !== undefined && (!Number.isFinite(waterChangePercentage) || waterChangePercentage <= 0 || waterChangePercentage > 100)) {
@@ -458,7 +477,7 @@ function QuickUpdate({ tank, onClose, onSave }: { tank: Tank; onClose: () => voi
           note: note.trim() || `Owner logged ${activityType.replaceAll('_', ' ')}`,
           percentage: waterChangePercentage
         };
-        await onSave({ ...tank, activities: [activity, ...tank.activities] });
+        await onSave(tank => ({ ...tank, activities: [activity, ...tank.activities] }));
       }
       onClose();
     } catch (error) {

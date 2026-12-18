@@ -18,6 +18,14 @@ const local = (): LocalTankRecord => ({
   pending: true
 });
 
+function cloudRow() {
+  return {
+    id: 'tank-1', user_id: 'owner-1', payload: local().tank,
+    client_updated_at: '2026-08-13T10:00:00.000Z', revision: 1,
+    updated_at: '2026-08-13T10:00:00.000Z'
+  };
+}
+
 function ownerAuth() {
   return {
     getSession: vi.fn().mockResolvedValue({ data: { session: { user: { id: 'owner-1' }, access_token: 'fixture-owner-token' } }, error: null }),
@@ -25,7 +33,7 @@ function ownerAuth() {
   };
 }
 
-function clientWithCloud(row: unknown) {
+function clientWithCloud(row: unknown, receipt: unknown = cloudRow()) {
   const maybeSingle = vi.fn().mockResolvedValue({ data: row, error: null });
   const readHeader = vi.fn().mockReturnValue({ maybeSingle });
   const eq2 = vi.fn().mockReturnValue({ setHeader: readHeader });
@@ -33,7 +41,7 @@ function clientWithCloud(row: unknown) {
   const select = vi.fn().mockReturnValue({ eq: eq1 });
   const from = vi.fn().mockReturnValue({ select });
   const single = vi.fn().mockResolvedValue({
-    data: { id: 'tank-1', user_id: 'owner-1', payload: local().tank, client_updated_at: '2026-08-13T10:00:00.000Z', revision: 1 },
+    data: receipt,
     error: null
   });
   const writeHeader = vi.fn().mockReturnValue({ single });
@@ -100,7 +108,7 @@ describe('syncTankRecord', () => {
     const single = vi.fn()
       .mockResolvedValueOnce({ data: null, error: { code: '40001', message: 'Cloud record changed' } })
       .mockImplementationOnce(() => Promise.resolve({
-        data: { id: 'tank-1', user_id: 'owner-1', payload: competingTank, client_updated_at: '2026-08-13T10:31:00.000Z', revision: 3 },
+        data: { ...cloudRow(), payload: competingTank, client_updated_at: '2026-08-13T10:31:00.000Z', revision: 3 },
         error: null
       }));
     const writeHeader = vi.fn().mockReturnValue({ single });
@@ -187,7 +195,7 @@ it('refuses a token verified as a different owner before sending any data', asyn
 it('refuses an unexpected owner in the cloud write receipt', async () => {
   const { client, single } = clientWithCloud(null);
   single.mockResolvedValueOnce({ data: { id: 'tank-1', user_id: 'owner-2', payload: local().tank, revision: 1 }, error: null });
-  await expect(syncTankRecord(client, 'owner-1', local())).rejects.toThrow('mismatched cloud record');
+  await expect(syncTankRecord(client, 'owner-1', local())).rejects.toThrow('Local history retained');
 });
 
 describe('installed Supabase SDK account-bound transport', () => {
@@ -244,5 +252,75 @@ describe('installed Supabase SDK account-bound transport', () => {
     expect(fixture.calls).toEqual([
       { path: '/rest/v1/tank_documents', authorization: 'Bearer fixture-owner-1', method: 'GET' }
     ]);
+  });
+});
+
+describe('cloud response scope and revision', () => {
+  it('rejects cross-owner, wrong tank, malformed payload and invalid revision before any write', async () => {
+    const valid = cloudRow();
+    for (const row of [
+      { ...valid, user_id: 'owner-2' },
+      { ...valid, id: 'different-tank' },
+      { ...valid, payload: { ...valid.payload, id: 'different-tank' } },
+      { ...valid, payload: null },
+      { ...valid, revision: 0 },
+      { ...valid, revision: 1.5 },
+      { ...valid, client_updated_at: 'invalid' }
+    ]) {
+      const { client, rpc } = clientWithCloud(row);
+      const record = local();
+      await expect(syncTankRecord(client, 'owner-1', record)).rejects.toThrow('Local history retained');
+      expect(rpc).not.toHaveBeenCalled();
+      expect(record.pending).toBe(true);
+      expect(record.tank.name).toBe('River');
+    }
+  });
+
+  it('does not mark a mismatched write receipt as synchronized', async () => {
+    const valid = cloudRow();
+    for (const receipt of [null, { ...valid, user_id: 'owner-2' },
+      { ...valid, payload: { ...valid.payload, id: 'different-tank' } },
+      { ...valid, revision: 2 }]) {
+      const { client, rpc } = clientWithCloud(null, receipt);
+      const record = local();
+      await expect(syncTankRecord(client, 'owner-1', record)).rejects.toThrow('Local history retained');
+      expect(rpc).toHaveBeenCalledOnce();
+      expect(record.pending).toBe(true);
+      expect(record.lastCloudRevision).toBeUndefined();
+    }
+  });
+});
+
+describe('active owner lifecycle fence', () => {
+  it('rejects an inactive view before requesting authorization', async () => {
+    const { client, auth, rpc } = clientWithCloud(null);
+    await expect(syncTankRecord(client, 'owner-1', local(), () => false)).rejects.toThrow('account changed');
+    expect(auth.getSession).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('rejects view retirement while verifying the owner before dispatch', async () => {
+    const { client, auth, readHeader, rpc } = clientWithCloud(null);
+    let active = true;
+    auth.getUser.mockImplementationOnce(async () => {
+      active = false;
+      return { data: { user: { id: 'owner-1' } }, error: null };
+    });
+    await expect(syncTankRecord(client, 'owner-1', local(), () => active)).rejects.toThrow('account changed');
+    expect(readHeader).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('does not apply a write receipt returned after view retirement', async () => {
+    const { client, single } = clientWithCloud(null);
+    let active = true;
+    const record = local();
+    single.mockImplementationOnce(async () => {
+      active = false;
+      return { data: cloudRow(), error: null };
+    });
+    await expect(syncTankRecord(client, 'owner-1', record, () => active)).rejects.toThrow('account changed');
+    expect(record.pending).toBe(true);
+    expect(record.lastCloudRevision).toBeUndefined();
   });
 });
