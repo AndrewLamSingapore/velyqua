@@ -1,4 +1,4 @@
-import { createAccountStorageFence } from './accountStorageFence';
+import { createAccountStorageFence, createPersistentDeletionMarker } from './accountStorageFence';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ExperimentExecution,
@@ -58,6 +58,7 @@ const ALLOWED_TRANSITIONS: Record<ExecutionState, ExecutionState[]> = {
 };
 
 const storageFence = createAccountStorageFence();
+const deletionMarker = createPersistentDeletionMarker(AsyncStorage);
 
 function requireAccountId(accountId: string): string {
   const normalized = accountId.trim();
@@ -128,11 +129,13 @@ function parseState(raw: string): WebExperimentState {
 }
 
 async function loadState(accountId: string): Promise<WebExperimentState> {
+  await deletionMarker.requireOpen(accountId);
   const raw = await AsyncStorage.getItem(accountKey(accountId));
-  return raw ? parseState(raw) : emptyState();
+  return raw === null ? emptyState() : parseState(raw);
 }
 
 async function saveState(accountId: string, state: WebExperimentState): Promise<void> {
+  await deletionMarker.requireOpen(accountId);
   await AsyncStorage.setItem(accountKey(accountId), canonicalJson(state));
 }
 
@@ -353,6 +356,7 @@ export async function exportExperimentDataSqlite(accountId: string): Promise<Exp
 export async function removeUserExperimentDataSqlite(accountId: string): Promise<void> {
   const account = requireAccountId(accountId);
   await storageFence.remove(account, async () => {
+    await deletionMarker.close(account);
     await AsyncStorage.removeItem(accountKey(account));
   });
 }
