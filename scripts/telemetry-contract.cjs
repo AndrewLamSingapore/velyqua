@@ -34,3 +34,11 @@ test('replay identity ignores receipt-time quality and timestamp representation'
     assert.equal(sameReading({ ...row, [key]: value }, row), false, key);
   }
 });
+
+test('physical telemetry does not coerce nonnumeric values', () => {
+  for (const field of ['sequence', 'raw_value', 'normalized_value']) {
+    for (const value of [true, false, '', '42', [], {}, null]) {
+      assert.ok(parseTelemetry({ ...valid, [field]: value }, now).error, field + ':' + JSON.stringify(value));
+    }
+  }
+});
