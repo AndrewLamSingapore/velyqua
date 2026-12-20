@@ -17,3 +17,11 @@ test('production telemetry rejects simulated, invalid and future readings', () =
 test('late telemetry is retained but labelled suspect', () => {
   assert.equal(parseTelemetry({ ...valid, observed_at: '2026-09-14T23:00:00Z' }, now).value.quality, 'SUSPECT');
 });
+
+test('physical telemetry does not coerce nonnumeric values', () => {
+  for (const field of ['sequence', 'raw_value', 'normalized_value']) {
+    for (const value of [true, false, '', '42', [], {}, null]) {
+      assert.ok(parseTelemetry({ ...valid, [field]: value }, now).error, field + ':' + JSON.stringify(value));
+    }
+  }
+});
