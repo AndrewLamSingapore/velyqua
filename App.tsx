@@ -35,10 +35,6 @@ import {
 } from './src/storage/sqliteTankStore';
 import { mergeTankSnapshots } from './src/sync/merge';
 import { syncTankRecordWithRetry } from './src/sync/tankSync';
-import {
-  primeBridgeConfigured,
-  syncPrimeOwnerBridge
-} from './src/integrations/primeCloudBridge';
 import { colors } from './src/theme';
 import { ProductDashboard } from './src/product/Dashboard';
 import { profileLabels } from './src/product/tankDisplay';
@@ -94,7 +90,6 @@ const syncLabels: Record<SyncState, string> = {
 };
 
 const makeId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-const primeBridgeUrl = process.env.EXPO_PUBLIC_VELYQUA_BRIDGE_URL?.trim();
 const publicAccessMode = Platform.OS === 'web' && process.env.EXPO_PUBLIC_PUBLIC_ACCESS_MODE !== 'false';
 const publicAccountId = 'public-device-guest';
 
@@ -155,7 +150,6 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   const recordRef = useRef<LocalTankRecord | null>(null);
   const syncingRef = useRef(false);
   const resyncRef = useRef(false);
-  const primeSyncingRef = useRef(false);
   const activeRef = useRef(false);
 
   // Fence callbacks at the account-view commit boundary, before passive cleanup.
@@ -165,21 +159,6 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
   }, []);
 
   useEffect(() => { recordRef.current = record; }, [record]);
-
-  const syncPrime = useCallback(async () => {
-    if (!activeRef.current || publicAccess || !client || !primeBridgeConfigured(primeBridgeUrl) || primeSyncingRef.current) return;
-    primeSyncingRef.current = true;
-    try {
-      await syncPrimeOwnerBridge(client, accountId, primeBridgeUrl);
-    } catch (error) {
-      console.warn(
-        'PRIME owner bridge sync is pending:',
-        error instanceof Error ? error.message : String(error)
-      );
-    } finally {
-      primeSyncingRef.current = false;
-    }
-  }, [client, publicAccess, accountId]);
 
   const sync = useCallback(async () => {
     if (!activeRef.current) return;
@@ -225,7 +204,6 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
       setRecord(next);
       if (changedWhileSyncing) resyncRef.current = true;
       setSyncState(changedWhileSyncing ? 'local' : 'synced');
-      void syncPrime();
     } catch (error) {
       if (!activeRef.current) return;
       const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
@@ -245,7 +223,7 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
         setTimeout(() => { void sync(); }, 0);
       }
     }
-  }, [client, publicAccess, accountId, syncPrime]);
+  }, [client, publicAccess, accountId]);
 
   useEffect(() => {
     let cancelled = false;
