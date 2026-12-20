@@ -25,11 +25,12 @@ module.exports = async function handler(req, res) {
   if (route === 'telemetry') {
     if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed.' });
     if (JSON.stringify(req.body || {}).length > 65536) return json(res, 413, { error: 'Telemetry payload too large.' });
-    const deviceId = String(req.headers['x-device-id'] || '').trim();
+    const deviceId = req.headers['x-device-id'];
     const token = bearer(req);
-    if (!deviceId || !token) return json(res, 401, { error: 'Device credentials required.' });
+    if (typeof deviceId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(deviceId) || !token) return json(res, 401, { error: 'Device credentials required.' });
     const { data: device, error: deviceError } = await db.from('device_registry').select('device_id,user_id,token_hash,enabled').eq('device_id', deviceId).maybeSingle();
-    if (deviceError || !device || !device.enabled) return json(res, 401, { error: 'Invalid device.' });
+    if (deviceError) return json(res, 503, { error: 'Device authorization unavailable.' });
+    if (!device || !device.enabled) return json(res, 401, { error: 'Invalid device.' });
     const expected = Buffer.from(String(device.token_hash));
     const actual = Buffer.from(tokenHash(token));
     if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return json(res, 401, { error: 'Invalid device token.' });
