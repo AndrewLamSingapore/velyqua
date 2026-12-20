@@ -1,6 +1,6 @@
 -- Run only against a disposable migrated database with at least one auth user.
 begin;
-do $
+do $contract$
 begin
   if has_function_privilege('anon','public.ingest_device_reading(uuid,uuid,text,jsonb,text,uuid)','EXECUTE')
     or has_function_privilege('authenticated','public.ingest_device_reading(uuid,uuid,text,jsonb,text,uuid)','EXECUTE')
@@ -8,8 +8,8 @@ begin
     raise exception 'Ingestion execution privileges incorrect';
   end if;
 end;
-$;
-do $
+$contract$;
+do $contract$
 declare
   owner_id uuid;
   device uuid := 'e0a00000-0000-4000-8000-000000000001';
@@ -53,5 +53,5 @@ begin
     raise exception 'Atomic rollback or replay integrity failed';
   end if;
 end;
-$$;
+$contract$;
 rollback;
