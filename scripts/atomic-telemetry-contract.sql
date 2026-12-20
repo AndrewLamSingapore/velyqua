@@ -1,6 +1,15 @@
 -- Run only against a disposable migrated database with at least one auth user.
 begin;
-do $$
+do $
+begin
+  if has_function_privilege('anon','public.ingest_device_reading(uuid,uuid,text,jsonb,text,uuid)','EXECUTE')
+    or has_function_privilege('authenticated','public.ingest_device_reading(uuid,uuid,text,jsonb,text,uuid)','EXECUTE')
+    or not has_function_privilege('service_role','public.ingest_device_reading(uuid,uuid,text,jsonb,text,uuid)','EXECUTE') then
+    raise exception 'Ingestion execution privileges incorrect';
+  end if;
+end;
+$;
+do $
 declare
   owner_id uuid;
   device uuid := 'e0a00000-0000-4000-8000-000000000001';
@@ -26,6 +35,12 @@ begin
   if result is distinct from 'conflict' then raise exception 'Sequence conflict accepted'; end if;
   result := public.ingest_device_reading(device,owner_id,'wrong',reading,null,event_id);
   if result is distinct from 'unauthorized' then raise exception 'Invalid token accepted'; end if;
+  result := public.ingest_device_reading(device,'e0a00000-0000-4000-8000-000000000099','fixture-hash',reading,null,event_id);
+  if result is distinct from 'unauthorized' then raise exception 'Cross-account admission accepted'; end if;
+  update public.device_registry set enabled=false where device_id=device;
+  result := public.ingest_device_reading(device,owner_id,'fixture-hash',reading,null,event_id);
+  if result is distinct from 'unauthorized' then raise exception 'Disabled device accepted'; end if;
+  update public.device_registry set enabled=true where device_id=device;
   begin
     perform public.ingest_device_reading(device,owner_id,'fixture-hash',
       reading || '{"reading_id":"reading-test-003","sequence":43}',null,event_id);
