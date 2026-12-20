@@ -73,7 +73,44 @@ async function checkUnexecutedAlertEndpoint() {
   assert.ok(!events.some((event) => event.event_type === 'action.completed'));
 }
 
+async function checkApprovalRaceAndDispatch() {
+  const response = () => ({
+    setHeader() {},
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; }
+  });
+  let reads = 0;
+  const db = {
+    from(table) {
+      assert.equal(table, 'spine_approvals', 'losing approval must not audit, emit or execute');
+      return {
+        select() { return this; },
+        eq() { return this; },
+        update() { return this; },
+        async maybeSingle() {
+          return { data: reads++ === 0 ? { status: 'PENDING', envelope: envelope('sensor.read') } : null, error: null };
+        }
+      };
+    }
+  };
+  const handler = createHandler({
+    authenticateRequest: async () => ({ id: 'tenant-1' }),
+    serviceClientFactory: () => db
+  });
+  for (const route of ['unknown', '', ['approval', 'unknown']]) {
+    const res = response();
+    await handler({ method: 'POST', headers: {}, query: { route }, body: {} }, res);
+    assert.equal(res.statusCode, 404);
+  }
+  assert.equal(reads, 0);
+  const res = response();
+  await handler({ method: 'POST', headers: {}, query: { route: 'approval' }, body: { approval_id: 'test', decision: 'APPROVE' } }, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(reads, 2);
+}
+
 checkUnexecutedAlertEndpoint()
+  .then(checkApprovalRaceAndDispatch)
   .then(() => console.log('VELYQUA Stable Spine policy contract: OK'))
   .catch((error) => {
     console.error(error);
