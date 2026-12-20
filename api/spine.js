@@ -1,9 +1,8 @@
 const crypto = require('crypto');
-const { createClient } = require('@supabase/supabase-js');
+const { bearer, serviceClient, userFromBearer: authenticate } = require('./_session.js');
 const { validateEnvelope, classifyAction, verificationTemplate, POLICY } = require('./_spine');
 
 function json(res, status, value) { res.status(status).json(value); }
-function bearer(req) { const h = String(req.headers.authorization || ''); return h.toLowerCase().startsWith('bearer ') ? h.slice(7).trim() : ''; }
 function cors(req, res) {
   const allowed = process.env.VELYQUA_ALLOWED_ORIGIN || 'https://velyqua.vercel.app';
   const origin = String(req.headers.origin || '');
@@ -11,22 +10,6 @@ function cors(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Cache-Control', 'no-store');
-}
-function publicClient() {
-  const url = String(process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
-  const key = String(process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
-  return url && key ? createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } }) : null;
-}
-function serviceClient() {
-  const url = String(process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
-  const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  return url && key ? createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } }) : null;
-}
-async function authenticate(req) {
-  const token = bearer(req); const client = publicClient();
-  if (!token || !client) return null;
-  const { data, error } = await client.auth.getUser(token);
-  return error ? null : data.user;
 }
 async function getTrust(db, userId, action) {
   const { data } = await db.from('spine_trust_registry').select('*').eq('user_id', userId).eq('action_type', action).maybeSingle();
