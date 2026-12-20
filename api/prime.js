@@ -100,8 +100,7 @@ function canonicalEvent(event) {
 module.exports = async function handler(req, res) {
   cors(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
-  const routeValue = Array.isArray(req.query?.route) ? req.query.route[0] : req.query?.route;
-  const route = String(routeValue || '');
+  const route = req.query?.route;
   if (!['events', 'experiments'].includes(route)) return json(res, 404, { error: 'Route not found.' });
   if ((route === 'events' && req.method !== 'POST') || (route === 'experiments' && req.method !== 'GET')) {
     res.setHeader('Allow', route === 'events' ? 'POST' : 'GET');
