@@ -13,9 +13,9 @@ function parseTelemetry(body, now = new Date()) {
   const sensorId = String(input.sensor_id || '').trim();
   const tankId = String(input.tank_id || '').trim();
   const metric = String(input.metric || '').trim();
-  const sequence = Number(input.sequence);
-  const rawValue = Number(input.raw_value ?? input.value);
-  const normalizedValue = Number(input.normalized_value ?? input.value);
+  const sequence = input.sequence;
+  const rawValue = input.raw_value ?? input.value;
+  const normalizedValue = input.normalized_value ?? input.value;
   const observed = new Date(String(input.observed_at || ''));
   if (!ID.test(readingId) || !ID.test(sensorId)) return { error: 'Stable reading_id and sensor_id are required.' };
   if (!tankId || tankId.length > 120 || !METRIC.test(metric)) return { error: 'Valid tank_id and metric are required.' };
