@@ -1,4 +1,4 @@
-const { createClient } = require('@supabase/supabase-js');
+const { bearer, publicClient } = require('./_session.js');
 
 function json(res, status, value) { res.status(status).json(value); }
 function cors(req, res) {
@@ -9,18 +9,12 @@ function cors(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Cache-Control', 'no-store');
 }
-function bearer(req) {
-  const header = String(req.headers.authorization || '');
-  return header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
-}
 async function authenticate(req) {
   const token = bearer(req);
   if (!token) return { error: 'Missing authenticated session.', status: 401 };
-  const url = String(process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
-  const key = String(process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
   const ownerId = String(process.env.VELYQUA_OWNER_USER_ID || '').trim();
-  if (!url || !key) return { error: 'VELYQUA authentication is not configured.', status: 503 };
-  const client = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  const client = publicClient();
+  if (!client) return { error: 'VELYQUA authentication is not configured.', status: 503 };
   const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) return { error: 'Invalid owner session.', status: 401 };
   if (ownerId && data.user.id !== ownerId) return { error: 'Owner access required.', status: 403 };
