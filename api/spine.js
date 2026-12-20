@@ -142,6 +142,7 @@ async function handleApproval(db, user, body) {
   const nextStatus = decisionValue === 'APPROVE' ? 'APPROVED' : 'REJECTED';
   const { data: updated, error: updateError } = await db.from('spine_approvals').update({ status: nextStatus, decided_at: new Date().toISOString(), decided_by: user.id }).eq('approval_id', approvalId).eq('user_id', user.id).eq('status', 'PENDING').select().maybeSingle();
   if (updateError) throw updateError;
+  if (!updated) return { status: 409, body: { error: 'Approval is no longer pending.' } };
   const envelope = approval.envelope;
   const trust = await getTrust(db, user.id, envelope.action);
   const policy = classifyAction(envelope, trust);
@@ -169,12 +170,14 @@ function createHandler({ authenticateRequest = authenticate, serviceClientFactor
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return json(res, 405, { error: 'Method not allowed.' }); }
   if (JSON.stringify(req.body || {}).length > 131072) return json(res, 413, { error: 'Request too large.' });
+  const route = req.query?.route;
+  if (route !== undefined && route !== 'approval') return json(res, 404, { error: 'Route not found.' });
   const user = await authenticateRequest(req);
   if (!user) return json(res, 401, { error: 'Valid VELYQUA session required.' });
   const db = serviceClientFactory();
   if (!db) return json(res, 503, { error: 'Stable Spine persistence is not configured.' });
   try {
-    if (String(req.query?.route || '') === 'approval') {
+    if (route === 'approval') {
       const outcome = await handleApproval(db, user, req.body);
       return json(res, outcome.status, outcome.body);
     }
