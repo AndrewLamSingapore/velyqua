@@ -21,6 +21,7 @@ begin
   if owner_id is null then raise exception 'Disposable auth fixture required'; end if;
   insert into public.device_registry(device_id,user_id,name,token_hash)
     values(device,owner_id,'atomic test','fixture-hash');
+  set local role service_role;
   reading := jsonb_build_object('user_id',owner_id,'device_id',device,
     'reading_id','reading-test-001','sensor_id','sensor-test-001','sequence',42,
     'tank_id','test','metric','temperature','value',25.1,'normalized_value',25,
