@@ -9,20 +9,23 @@ function safeObject(value) {
 
 function parseTelemetry(body, now = new Date()) {
   const input = safeObject(body);
-  const readingId = String(input.reading_id || '').trim();
-  const sensorId = String(input.sensor_id || '').trim();
-  const tankId = String(input.tank_id || '').trim();
-  const metric = String(input.metric || '').trim();
+  for (const field of ['reading_id', 'sensor_id', 'tank_id', 'metric', 'observed_at']) {
+    if (typeof input[field] !== 'string') return { error: 'Invalid ' + field + ' type.' };
+  }
+  if (input.simulated !== undefined && input.simulated !== false) return { error: 'Simulated or invalid telemetry is not admitted.' };
+  const readingId = input.reading_id.trim();
+  const sensorId = input.sensor_id.trim();
+  const tankId = input.tank_id.trim();
+  const metric = input.metric.trim();
   const sequence = input.sequence;
   const rawValue = input.raw_value ?? input.value;
   const normalizedValue = input.normalized_value ?? input.value;
-  const observed = new Date(String(input.observed_at || ''));
+  const observed = new Date(input.observed_at);
   if (!ID.test(readingId) || !ID.test(sensorId)) return { error: 'Stable reading_id and sensor_id are required.' };
   if (!tankId || tankId.length > 120 || !METRIC.test(metric)) return { error: 'Valid tank_id and metric are required.' };
   if (!Number.isSafeInteger(sequence) || sequence < 0) return { error: 'A non-negative integer sequence is required.' };
   if (!Number.isFinite(rawValue) || !Number.isFinite(normalizedValue)) return { error: 'Finite raw and normalized values are required.' };
   if (Number.isNaN(observed.getTime()) || observed.getTime() > now.getTime() + 5 * 60_000) return { error: 'observed_at is invalid or too far in the future.' };
-  if (input.simulated === true) return { error: 'Simulated telemetry is not admitted by the production device endpoint.' };
   const ageMs = now.getTime() - observed.getTime();
   return {
     value: {
