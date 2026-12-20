@@ -1,9 +1,8 @@
 const crypto = require('crypto');
-const { createClient } = require('@supabase/supabase-js');
+const { bearer, serviceClient, userFromBearer: authenticate } = require('./_session.js');
 const { validateEnvelope, classifyAction, verificationTemplate, POLICY } = require('./_spine');
 
 function json(res, status, value) { res.status(status).json(value); }
-function bearer(req) { const h = String(req.headers.authorization || ''); return h.toLowerCase().startsWith('bearer ') ? h.slice(7).trim() : ''; }
 function cors(req, res) {
   const allowed = process.env.VELYQUA_ALLOWED_ORIGIN || 'https://velyqua.vercel.app';
   const origin = String(req.headers.origin || '');
@@ -11,22 +10,6 @@ function cors(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Cache-Control', 'no-store');
-}
-function publicClient() {
-  const url = String(process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
-  const key = String(process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
-  return url && key ? createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } }) : null;
-}
-function serviceClient() {
-  const url = String(process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
-  const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  return url && key ? createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } }) : null;
-}
-async function authenticate(req) {
-  const token = bearer(req); const client = publicClient();
-  if (!token || !client) return null;
-  const { data, error } = await client.auth.getUser(token);
-  return error ? null : data.user;
 }
 async function getTrust(db, userId, action) {
   const { data } = await db.from('spine_trust_registry').select('*').eq('user_id', userId).eq('action_type', action).maybeSingle();
@@ -142,6 +125,7 @@ async function handleApproval(db, user, body) {
   const nextStatus = decisionValue === 'APPROVE' ? 'APPROVED' : 'REJECTED';
   const { data: updated, error: updateError } = await db.from('spine_approvals').update({ status: nextStatus, decided_at: new Date().toISOString(), decided_by: user.id }).eq('approval_id', approvalId).eq('user_id', user.id).eq('status', 'PENDING').select().maybeSingle();
   if (updateError) throw updateError;
+  if (!updated) return { status: 409, body: { error: 'Approval is no longer pending.' } };
   const envelope = approval.envelope;
   const trust = await getTrust(db, user.id, envelope.action);
   const policy = classifyAction(envelope, trust);
@@ -169,12 +153,14 @@ function createHandler({ authenticateRequest = authenticate, serviceClientFactor
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return json(res, 405, { error: 'Method not allowed.' }); }
   if (JSON.stringify(req.body || {}).length > 131072) return json(res, 413, { error: 'Request too large.' });
+  const route = req.query?.route;
+  if (route !== undefined && route !== 'approval') return json(res, 404, { error: 'Route not found.' });
   const user = await authenticateRequest(req);
   if (!user) return json(res, 401, { error: 'Valid VELYQUA session required.' });
   const db = serviceClientFactory();
   if (!db) return json(res, 503, { error: 'Stable Spine persistence is not configured.' });
   try {
-    if (String(req.query?.route || '') === 'approval') {
+    if (route === 'approval') {
       const outcome = await handleApproval(db, user, req.body);
       return json(res, outcome.status, outcome.body);
     }
