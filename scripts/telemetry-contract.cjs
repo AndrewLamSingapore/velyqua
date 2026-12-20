@@ -25,3 +25,14 @@ test('physical telemetry does not coerce nonnumeric values', () => {
     }
   }
 });
+
+test('telemetry rejects coerced identities and simulation flags', () => {
+  for (const field of ['reading_id', 'sensor_id', 'tank_id', 'metric', 'observed_at']) {
+    for (const value of [12345678, [valid[field]], true, {}, null]) {
+      assert.ok(parseTelemetry({ ...valid, [field]: value }, now).error, field);
+    }
+  }
+  for (const simulated of [true, 'false', 'true', 0, 1, null, []]) {
+    assert.ok(parseTelemetry({ ...valid, simulated }, now).error);
+  }
+});
