@@ -31,6 +31,32 @@ jobs:
         run: python3 -m unittest discover -s scripts -p test_aquatic_core_cli.py -v
       - run: npm run export:ios
 
+  atomic-telemetry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Run isolated PostgreSQL transaction contract
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb velyqua_contract
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d velyqua_contract <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin bypassrls;
+          create schema auth;
+          create table auth.users(id uuid primary key);
+          create function auth.uid() returns uuid language sql stable as $ select null::uuid $;
+          create publication supabase_realtime;
+          insert into auth.users values ('e0a00000-0000-4000-8000-000000000010');
+          SQL
+          for migration in supabase/migrations/*.sql; do
+            sudo -u postgres psql -v ON_ERROR_STOP=1 -d velyqua_contract < "$migration"
+          done
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d velyqua_contract < scripts/atomic-telemetry-contract.sql
+
   warning-handoff:
     runs-on: ubuntu-latest
     timeout-minutes: 30
