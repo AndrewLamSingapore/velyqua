@@ -44,4 +44,15 @@ function parseTelemetry(body, now = new Date()) {
 
 function tokenHash(value) { return crypto.createHash('sha256').update(value).digest('hex'); }
 
-module.exports = { parseTelemetry, tokenHash };
+// Quality is derived from receipt time, not immutable reading identity.
+function sameReading(existing, submitted) {
+  if (!existing) return false;
+  const { isDeepStrictEqual } = require('node:util');
+  return Object.keys(submitted).every(key => {
+    if (key === 'quality') return true;
+    if (key === 'observed_at') return Date.parse(existing[key]) === Date.parse(submitted[key]);
+    return isDeepStrictEqual(existing[key], submitted[key]);
+  });
+}
+
+module.exports = { parseTelemetry, tokenHash, sameReading };
