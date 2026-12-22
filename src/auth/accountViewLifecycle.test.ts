@@ -10,7 +10,8 @@ describe('account view lifecycle contract', () => {
     expect(app).toContain('<TankApp key={session.user.id} session={session} />');
   });
   it('uses stable account identity rather than refreshed session objects for effects', () => {
-    expect(tankApp).toContain('[client, publicAccess, accountId, syncPrime]');
+    expect(tankApp).toContain('[client, publicAccess, accountId]');
+    expect(tankApp).not.toMatch(/syncPrime|primeBridgeUrl|primeSyncingRef/);
     expect(tankApp).toContain('[client, publicAccess, accountId, sync]');
     expect(tankApp).not.toMatch(/\[client, publicAccess, session/);
   });
