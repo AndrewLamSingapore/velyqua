@@ -83,6 +83,34 @@ jobs:
           test "$actual" = "$(printf 'accepted\nduplicate')"
           counts=$(sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -d velyqua_contract -c "select (select count(*) from public.sensor_readings where device_id='e0a00000-0000-4000-8000-000000000021'),(select count(*) from public.spine_events where aggregate_id='e0a00000-0000-4000-8000-000000000021')")
           test "$counts" = '1|1'
+      - name: Verify concurrent approval decisions in the same disposable database
+        run: |
+          sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -d velyqua_contract <<'SQL'
+          insert into public.spine_approvals(approval_id,user_id,correlation_id,idempotency_key,action_type,envelope)
+          values ('e0a00000-0000-4000-8000-000000000031','e0a00000-0000-4000-8000-000000000010','approval-race','approval-race','fixture','{}'::jsonb);
+          SQL
+          decide() {
+            case "$1" in APPROVED|REJECTED) ;; *) return 1 ;; esac
+            sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -v decision="$1" -d velyqua_contract <<'SQL'
+          begin;
+          set local role service_role;
+          update public.spine_approvals
+             set status=:'decision', decided_at=now(), decided_by='e0a00000-0000-4000-8000-000000000010'
+           where approval_id='e0a00000-0000-4000-8000-000000000031'
+             and user_id='e0a00000-0000-4000-8000-000000000010' and status='PENDING'
+           returning status;
+          select pg_sleep(1);
+          commit;
+          SQL
+          }
+          decide APPROVED > "$RUNNER_TEMP/approval-race-a" & a=$!
+          decide REJECTED > "$RUNNER_TEMP/approval-race-b" & b=$!
+          wait "$a"
+          wait "$b"
+          actual=$(cat "$RUNNER_TEMP/approval-race-a" "$RUNNER_TEMP/approval-race-b" | sed '/^$/d')
+          case "$actual" in APPROVED|REJECTED) ;; *) exit 1 ;; esac
+          persisted=$(sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -d velyqua_contract -c "select status from public.spine_approvals where approval_id='e0a00000-0000-4000-8000-000000000031' and decided_by='e0a00000-0000-4000-8000-000000000010' and decided_at is not null")
+          test "$persisted" = "$actual"
 
   warning-handoff:
     runs-on: ubuntu-latest
