@@ -18,6 +18,8 @@ describe('integrated account view lifecycle contract', () => {
   it('keeps load and subscription effects independent of token refresh', () => {
     expect(tankApp).toContain('[accountId, publicAccess, loadAttempt]');
     expect(tankApp).toContain('[client, publicAccess, accountId]');
+    expect(tankApp).not.toMatch(/syncPrime|primeBridgeUrl|primeSyncingRef/);
+    expect(tankApp).not.toMatch(/\[client, publicAccess, session/);
     expect(tankApp).toContain('useLayoutEffect(() => { syncRef.current = sync; }, [sync]);');
     expect(tankApp).not.toMatch(/\.channel\(`tank-documents:\$\{session\.user\.id\}/);
   });
