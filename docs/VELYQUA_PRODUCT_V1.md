@@ -40,3 +40,9 @@ Physical sensors, probe wiring and real sensor telemetry remain **UNTESTED**. Th
 ## Deployment and acceptance
 
 Source, CI, deployment identity and runtime probes are separate evidence. A successful Vercel deployment does not establish ABEX trust integration, physical sensor validation or PRIME production admission.
+
+## Retired PRIME observation bridge (historical boundary)
+
+The former owner experiment-discovery and event-delivery routes return HTTP 410; the compatibility entry points do not transmit, acknowledge, or mutate the local experiment outbox. Existing local account-scoped experiment records and outbox data remain preserved. PRIME verification never confers owner approval: historical approval was explicitly observation-only and did not authorize dosing, equipment switching or control, medication, diagnosis, or autonomous livestock care. Any replacement delivery contract requires separate authorization and acceptance.
+
+Historical implementation and migration evidence (immutable source snapshots): [experiment execution boundary](https://github.com/AndrewLamSingapore/velyqua/blob/4a69ad17828bf010a49fea85e5174102d91ecf24/PRIME_EXECUTION_BOUNDARY.md) and [retired outbox transport](https://github.com/AndrewLamSingapore/velyqua/blob/4a69ad17828bf010a49fea85e5174102d91ecf24/PRIME_OUTBOX_TRANSPORT.md). These are archives, not current runtime instructions. The synthetic neural-fabric peer experiment is also archived ([script](https://github.com/AndrewLamSingapore/velyqua/blob/4a69ad17828bf010a49fea85e5174102d91ecf24/research/neural_fabric_peer.py), [workflow](https://github.com/AndrewLamSingapore/velyqua/blob/4a69ad17828bf010a49fea85e5174102d91ecf24/.github/workflows/neural-fabric-peer.yml)); it did not establish production interoperability.
