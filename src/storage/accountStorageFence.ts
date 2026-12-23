@@ -1,3 +1,7 @@
+function requireAccount(accountId: string) {
+  if (!accountId.trim()) throw new Error('A non-empty account id is required.');
+}
+
 /** Serialize device-local storage operations per account. A confirmed deletion
  * closes admission synchronously, drains any already-running operation, and
  * then removes the account's bytes. Failed cleanup stays fenced and is retryable.
@@ -13,10 +17,6 @@ export function createAccountStorageFence() {
     tails.set(accountId, tail);
     void tail.then(() => { if (tails.get(accountId) === tail) tails.delete(accountId); });
     return result;
-  }
-
-  function requireAccount(accountId: string) {
-    if (!accountId.trim()) throw new Error('A non-empty account id is required.');
   }
 
   return {
@@ -44,7 +44,7 @@ export function createPersistentDeletionMarker(storage: {
   setItem(key: string, value: string): Promise<void>;
 }) {
   function key(accountId: string) {
-    if (!accountId.trim()) throw new Error('A non-empty account id is required.');
+    requireAccount(accountId);
     return '@velyqua/deletion-fence/v1/' + encodeURIComponent(accountId);
   }
   return {
@@ -69,7 +69,7 @@ export function createBrowserAccountCoordinator(locks: {
   request<T>(name: string, callback: () => Promise<T>): Promise<T>;
 } | undefined) {
   return async function coordinate<T>(accountId: string, task: () => Promise<T>): Promise<T> {
-    if (!accountId.trim()) throw new Error('A non-empty account id is required.');
+    requireAccount(accountId);
     if (!locks) throw new Error('Cross-tab account storage coordination unavailable.');
     return locks.request('velyqua:account-storage:v1:' + encodeURIComponent(accountId), task);
   };
