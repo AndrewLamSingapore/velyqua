@@ -26,7 +26,7 @@ const commissionedNode = {
   displayName: 'Living Water Node',
   hardware: 'FireBeetle 2 ESP32-S3',
   firmware: 'commissioning-v2',
-  evidence: 'Terminal commissioning passed · 17,796 / 17,796 records · zero drops'
+  evidence: 'Historical synthetic terminal test · 17,796 / 17,796 generated records · zero drops reported'
 };
 
 function Panel({ children, tone = 'plain' }: React.PropsWithChildren<{ tone?: 'plain' | 'aqua' | 'dark' | 'amber' }>) {
@@ -73,7 +73,7 @@ function Home({ tank, onQuickUpdate, publicAccess, onHistory, onEditTank }: { on
     <AmmoniaIntelligencePreview />
     <Text style={styles.sectionTitle}>At a glance</Text>
     <View style={styles.metricGrid}>
-      <Metric label="WATER" value={latest ? `${latest.value} ${latest.unit}` : '—'} note={latest ? `${latest.parameter} · ${readingAgeLabel(latest.observedAt)}` : 'No physical readings'} muted={!latest} />
+      <Metric label="WATER" value={latest ? `${latest.value} ${latest.unit}` : '—'} note={latest ? `${latest.parameter} · ${readingAgeLabel(latest.observedAt)}` : 'No recorded water tests'} muted={!latest} />
       <Metric label="WATER TESTS" value={String(tank.readings.length)} note="Your recorded measurements" />
       <Metric label="CARE HISTORY" value={String(tank.activities.length)} note="Actions and observations" />
       <Metric label="SENSOR ALERTS" value="Not assessed" note="No admitted physical telemetry" muted />
@@ -87,17 +87,17 @@ function Home({ tank, onQuickUpdate, publicAccess, onHistory, onEditTank }: { on
 function Live({ tank }: { tank: Tank }) {
   const readings = tank.readings.filter(item => item.sampleSource !== 'tap').sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt));
   return <>
-    <Text style={styles.kicker}>LIVE WATER</Text><Text accessibilityRole="header" style={styles.hero}>Physical readings, with their age and quality.</Text><Text style={styles.subhero}>Stale, missing and simulated values are always labelled.</Text>
-    <Panel tone="amber"><View style={styles.between}><View style={styles.grow}><Text style={styles.panelTitle}>Sensors have not been physically commissioned</Text><Text style={styles.panelBody}>The ESP32-S3 foundation passed commissioning. The physical probes and their readings remain untested.</Text></View><Pill tone="warn">AWAITING SENSORS</Pill></View></Panel>
+    <Text style={styles.kicker}>LIVE WATER</Text><Text accessibilityRole="header" style={styles.hero}>Recorded water tests, with timestamps.</Text><Text style={styles.subhero}>Stored readings, not a verified live sensor stream. Age is not a quality or safety assessment.</Text>
+    <Panel tone="amber"><View style={styles.between}><View style={styles.grow}><Text style={styles.panelTitle}>Sensors have not been physically commissioned</Text><Text style={styles.panelBody}>The historical ESP32-S3 terminal test used generated data. Physical probes remain untested.</Text></View><Pill tone="warn">AWAITING SENSORS</Pill></View></Panel>
     <View style={styles.sensorGrid}>
       {['Temperature', 'pH', 'Ammonia', 'Nitrite', 'Nitrate', 'Dissolved oxygen'].map((label) => {
         const key = label.toLowerCase().replace(' ', '_');
         const reading = readings.find(item => item.parameter === key);
-        return <Metric key={label} label={label.toUpperCase()} value={reading ? `${reading.value} ${reading.unit}` : '—'} note={reading ? `Manual · ${readingAgeLabel(reading.observedAt)}` : 'No physical reading'} muted={!reading} />;
+        return <Metric key={label} label={label.toUpperCase()} value={reading ? `${reading.value} ${reading.unit}` : '—'} note={reading ? `Recorded · ${readingAgeLabel(reading.observedAt)}` : 'No recorded test'} muted={!reading} />;
       })}
     </View>
     <Text style={styles.sectionTitle}>Telemetry path</Text>
-    <Panel><View style={styles.path}><Text style={styles.pathNode}>SENSOR</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>ESP32</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>VELYQUA</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>HISTORY</Text></View><Text style={styles.panelBody}>Duplicate, late, missing, invalid and reconnecting streams are handled by the versioned telemetry contract.</Text></Panel>
+    <Panel><View style={styles.path}><Text style={styles.pathNode}>SENSOR</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>ESP32</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>VELYQUA</Text><Text style={styles.arrow}>→</Text><Text style={styles.pathNode}>HISTORY</Text></View><Text style={styles.panelBody}>Intended telemetry path. The contract defines stream handling; physical end-to-end operation is not established.</Text></Panel>
   </>;
 }
 
