@@ -17,3 +17,22 @@ test('production telemetry rejects simulated, invalid and future readings', () =
 test('late telemetry is retained but labelled suspect', () => {
   assert.equal(parseTelemetry({ ...valid, observed_at: '2026-09-14T23:00:00Z' }, now).value.quality, 'SUSPECT');
 });
+
+test('physical telemetry does not coerce nonnumeric values', () => {
+  for (const field of ['sequence', 'raw_value', 'normalized_value']) {
+    for (const value of [true, false, '', '42', [], {}, null]) {
+      assert.ok(parseTelemetry({ ...valid, [field]: value }, now).error, field + ':' + JSON.stringify(value));
+    }
+  }
+});
+
+test('telemetry rejects coerced identities and simulation flags', () => {
+  for (const field of ['reading_id', 'sensor_id', 'tank_id', 'metric', 'observed_at']) {
+    for (const value of [12345678, [valid[field]], true, {}, null]) {
+      assert.ok(parseTelemetry({ ...valid, [field]: value }, now).error, field);
+    }
+  }
+  for (const simulated of [true, 'false', 'true', 0, 1, null, []]) {
+    assert.ok(parseTelemetry({ ...valid, simulated }, now).error);
+  }
+});
