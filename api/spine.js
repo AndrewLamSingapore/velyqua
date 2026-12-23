@@ -12,7 +12,8 @@ function cors(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 }
 async function getTrust(db, userId, action) {
-  const { data } = await db.from('spine_trust_registry').select('*').eq('user_id', userId).eq('action_type', action).maybeSingle();
+  const { data, error } = await db.from('spine_trust_registry').select('*').eq('user_id', userId).eq('action_type', action).maybeSingle();
+  if (error) throw error;
   return data || null;
 }
 async function audit(db, userId, envelope, decision, verification, executionStatus, decisionRecord = {}) {
@@ -122,13 +123,19 @@ async function handleApproval(db, user, body) {
   if (error) throw error;
   if (!approval) return { status: 404, body: { error: 'Approval not found.' } };
   if (approval.status !== 'PENDING') return { status: 409, body: { error: 'Approval is no longer pending.', approval } };
+  const envelope = approval.envelope;
+  if (validateEnvelope(envelope) || String(envelope.tenant_id) !== user.id) {
+    return { status: 403, body: { error: 'Stored approval envelope is invalid or outside the tenant boundary.' } };
+  }
+  const trust = await getTrust(db, user.id, envelope.action);
+  const policy = classifyAction(envelope, trust);
+  if (decisionValue === 'APPROVE' && policy.state === POLICY.PROHIBITED) {
+    return { status: 403, body: { error: 'Current policy prohibits approval.' } };
+  }
   const nextStatus = decisionValue === 'APPROVE' ? 'APPROVED' : 'REJECTED';
   const { data: updated, error: updateError } = await db.from('spine_approvals').update({ status: nextStatus, decided_at: new Date().toISOString(), decided_by: user.id }).eq('approval_id', approvalId).eq('user_id', user.id).eq('status', 'PENDING').select().maybeSingle();
   if (updateError) throw updateError;
   if (!updated) return { status: 409, body: { error: 'Approval is no longer pending.' } };
-  const envelope = approval.envelope;
-  const trust = await getTrust(db, user.id, envelope.action);
-  const policy = classifyAction(envelope, trust);
   const verification = verificationTemplate();
   if (nextStatus === 'REJECTED') {
     await audit(db, user.id, envelope, policy, verification, 'REJECTED', { source: 'human_approval', approval_id: approvalId });
