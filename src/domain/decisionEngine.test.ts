@@ -271,3 +271,22 @@ describe('uncertain test chronology', () => {
     }
   });
 });
+
+describe('unverifiable measurement chronology', () => {
+  it('preserves a recent positive result and requests verification in either array order', () => {
+    const positive = { ...safeReadings[1], value: 0.37 };
+    for (const observedAt of ['invalid', hoursAgo(-1)]) {
+      const unknown = { ...safeReadings[1], id: 'unknown-time', observedAt };
+      for (const pair of [[positive, unknown], [unknown, positive]]) {
+        const tank = { ...safeTank, readings: [safeReadings[0], ...pair, safeReadings[2]] };
+        expect(evaluateTank(tank)).toMatchObject({ state: 'needs_attention', action: expect.stringContaining('nitrite') });
+        expect(evaluateTank({ ...tank, readings: tank.readings.map(item => item.parameter === 'nitrite' ? { ...item, value: 0 } : item) }).state).toBe('more_information_needed');
+      }
+    }
+  });
+  it('refuses nitrate arithmetic with unverifiable tank chronology but not tap chronology', () => {
+    const unknown = { ...safeReadings[2], id: 'bad-date', observedAt: 'invalid' };
+    expect(previewWaterChange({ ...safeTank, readings: [...safeReadings, unknown] }, 25)).toBeNull();
+    expect(previewWaterChange({ ...safeTank, readings: [...safeReadings, { ...unknown, sampleSource: 'tap' }] }, 25)?.estimatedNitrate).toBe(23.8);
+  });
+});
