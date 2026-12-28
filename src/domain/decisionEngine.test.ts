@@ -251,3 +251,23 @@ describe('missing report chronology', () => {
     expect(evaluateTank({ ...safeTank, activities: [missing, found] }).state).toBe('all_clear');
   });
 });
+
+describe('uncertain test chronology', () => {
+  it.each(['ammonia', 'nitrite'] as const)('requires a strictly later confirmation for %s', parameter => {
+    const reading = safeReadings.find(item => item.parameter === parameter)!;
+    const activity: Tank['activities'][number] = {
+      id: 'tied-uncertain', type: `uncertain_${parameter}`, occurredAt: reading.observedAt
+    };
+    const tank = { ...safeTank, activities: [activity] };
+    expect(evaluateTank(tank).title).toBe('Retest needed');
+    expect(evaluateTank({ ...tank, readings: [...tank.readings, { ...reading, id: 'later-confirmation', observedAt: hoursAgo(0.1) }] }).state).toBe('all_clear');
+    expect(evaluateTank({ ...tank, readings: tank.readings.map(item => item.parameter === parameter ? { ...item, value: 0.37 } : item) }).action).toContain('Retest needed');
+  });
+  it('does not hide uncertainty with malformed or future chronology; tap samples remain separate', () => {
+    const activity: Tank['activities'][number] = { id: 'unknown', type: 'uncertain_nitrite', occurredAt: 'invalid' };
+    for (const occurredAt of ['invalid', hoursAgo(-1)]) {
+      expect(evaluateTank({ ...safeTank, activities: [{ ...activity, occurredAt }] }).title).toBe('Retest needed');
+      expect(evaluateTank({ ...safeTank, activities: [{ ...activity, occurredAt, sampleSource: 'tap' }] }).state).toBe('all_clear');
+    }
+  });
+});

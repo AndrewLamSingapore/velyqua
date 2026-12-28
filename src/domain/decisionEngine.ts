@@ -25,37 +25,28 @@ const ageHours = (iso: string) => (Date.now() - Date.parse(iso)) / 3_600_000;
 
 const result = (state: AquaState, values: Omit<Recommendation, 'state'>): Recommendation => ({ state, ...values });
 
-export function activeBreathingReports(tank: Tank) {
-  // An ambiguous or incorrectly dated closure must never suppress a warning.
-  const now = Date.now();
-  return tank.activities.filter(item => {
-    if (item.type !== 'breathing_observation' || !item.breathing?.active) return false;
-    const observed = Date.parse(item.occurredAt);
-    if (!Number.isFinite(observed) || observed > now) return true;
-    return !tank.activities.some(outcome => {
-      if (outcome.type !== 'breathing_resolved' || outcome.relatedRecordId !== item.id) return false;
-      const closed = Date.parse(outcome.occurredAt);
-      return Number.isFinite(closed) && closed >= observed && closed <= now;
-    });
+/** Unverifiable chronology must never close a specific keeper concern. */
+function hasDatedClosure(tank: Tank, item: Tank['activities'][number], types: Tank['activities'][number]['type'][], now: number): boolean {
+  const observed = Date.parse(item.occurredAt);
+  if (!Number.isFinite(observed) || observed > now) return false;
+  return tank.activities.some(outcome => {
+    if (!types.includes(outcome.type) || outcome.relatedRecordId !== item.id) return false;
+    const closed = Date.parse(outcome.occurredAt);
+    return Number.isFinite(closed) && closed >= observed && closed <= now;
   });
 }
 
+export function activeBreathingReports(tank: Tank) {
+  const now = Date.now();
+  return tank.activities.filter(item => item.type === 'breathing_observation' && item.breathing?.active &&
+    !hasDatedClosure(tank, item, ['breathing_resolved'], now));
+}
 
 /** Preserve open cases until a dated, linked keeper outcome closes that specific case. */
 export function activeMissingReports(tank: Tank) {
   const now = Date.now();
-  return tank.activities.filter(item => {
-    if (item.type !== 'fish_missing') return false;
-    const observed = Date.parse(item.occurredAt);
-    // Uncertain chronology cannot establish that the missing fish was found.
-    if (!Number.isFinite(observed) || observed > now) return true;
-    return !tank.activities.some(outcome => {
-      if ((outcome.type !== 'fish_found' && outcome.type !== 'livestock_loss') ||
-          outcome.relatedRecordId !== item.id) return false;
-      const closed = Date.parse(outcome.occurredAt);
-      return Number.isFinite(closed) && closed >= observed && closed <= now;
-    });
-  });
+  return tank.activities.filter(item => item.type === 'fish_missing' &&
+    !hasDatedClosure(tank, item, ['fish_found', 'livestock_loss'], now));
 }
 
 export function evaluateTank(tank: Tank): Recommendation {
@@ -72,8 +63,12 @@ export function evaluateTank(tank: Tank): Recommendation {
   const pending = (['nitrite', 'ammonia'] as const).flatMap(parameter => {
     const confirmed = latest(tank, parameter);
     const cutoff = usableNitrogenReading(confirmed) && coherentGroup(latestGroup(tank, confirmed)) && ageHours(confirmed.observedAt) >= 0 ? Date.parse(confirmed.observedAt) : -Infinity;
-    const uncertain = tank.activities.some(activity => activity.type === `uncertain_${parameter}` &&
-      activity.sampleSource !== 'tap' && Date.parse(activity.occurredAt) > cutoff);
+    const uncertain = tank.activities.some(activity => {
+      if (activity.type !== `uncertain_${parameter}` || activity.sampleSource === 'tap') return false;
+      const observed = Date.parse(activity.occurredAt);
+      // Equal or unverifiable chronology cannot prove that the confirmed test superseded uncertainty.
+      return !Number.isFinite(observed) || observed >= cutoff;
+    });
     if (!uncertain) return [];
     const detail = usableNitrogenReading(confirmed)
       ? `Last confirmed ${parameter}: ${confirmed.value} ${confirmed.unit} · ${new Date(confirmed.observedAt).toLocaleString()}`
