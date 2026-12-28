@@ -53,6 +53,37 @@ jobs:
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/ -o /dev/null
           "$RUNNER_TEMP/browser-test/bin/python" scripts/warning-handoff.py http://127.0.0.1:8080/
 
+
+  sdk-lock-preparation:
+    # Temporary draft-only qualification; remove after committing the reviewed lock.
+    if: github.event_name == 'pull_request' && github.head_ref == 'remediation/coordinated-expo-sdk58'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Align the SDK-supported dependency set
+        env:
+          CI: '1'
+        run: npx --no-install expo install --fix --npm
+      - name: Record generated public manifest and lock patch
+        run: |
+          echo SDK_LOCK_PATCH_BEGIN
+          git diff --no-ext-diff -- package.json package-lock.json
+          echo SDK_LOCK_PATCH_END
+          sha256sum package.json package-lock.json
+      - run: npm ci
+      - run: npx --no-install expo install --check
+      - run: npm run verify
+      - run: npm run export:ios
+      - run: npm run build
+
   production-smoke:
     if: github.event_name != 'pull_request'
     needs: verify
