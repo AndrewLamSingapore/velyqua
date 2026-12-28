@@ -31,6 +31,47 @@ jobs:
         run: python3 -m unittest discover -s scripts -p test_aquatic_core_cli.py -v
       - run: npm run export:ios
 
+  disposable-account-lifecycle:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0; exact CLI version below
+        with:
+          version: 2.121.0
+      - name: Qualify two authenticated users and deletion on isolated local Supabase
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID
+          root="$PWD"
+          disposable="$(mktemp -d "$RUNNER_TEMP/velyqua-auth-XXXXXX")"
+          cd "$disposable"
+          supabase --version
+          supabase init --help >/dev/null
+          supabase start --help >/dev/null
+          supabase status --help >/dev/null
+          supabase stop --help >/dev/null
+          trap '(cd "$disposable" && supabase stop --no-backup >/dev/null 2>&1) || true; rm -rf "$disposable"' EXIT
+          supabase init
+          cp -R "$root/supabase/migrations" supabase/
+          cp -R "$root/supabase/functions" supabase/
+          cat "$root/supabase/config.toml" >> supabase/config.toml
+          # Never link, push, deploy, or use a remote project. The runner is disposable.
+          supabase start > "$disposable/start.log" 2>&1 || { echo 'Local stack startup failed'; exit 1; }
+          umask 077
+          supabase status --output json > "$disposable/status.json"
+          cd "$root"
+          node scripts/disposable-account-lifecycle.mjs "$disposable/status.json"
+
   warning-handoff:
     runs-on: ubuntu-latest
     timeout-minutes: 30
