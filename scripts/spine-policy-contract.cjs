@@ -8,6 +8,8 @@ assert.equal(classifyAction(envelope('sensor.health')).state, POLICY.AUTO);
 assert.equal(classifyAction(envelope('heater.adjust',{delta_c:0.25})).state, POLICY.BOUNDED_AUTO);
 assert.equal(classifyAction(envelope('heater.adjust',{delta_c:1})).state, POLICY.GATED);
 assert.equal(classifyAction(envelope('dosing.execute')).state, POLICY.GATED);
+assert.equal(classifyAction(envelope('dosing.execute'), { policy_state: POLICY.PROHIBITED }).state, POLICY.PROHIBITED);
+assert.equal(classifyAction(envelope('heater.adjust', { delta_c: 1 }), { policy_state: POLICY.PROHIBITED }).state, POLICY.PROHIBITED);
 assert.match(classifyAction(envelope('dosing.execute')).reason,/non-graduatable/);
 assert.equal(classifyAction(envelope('unknown.action')).state, POLICY.GATED);
 // An authorized alert must not be reported as executed until a durable alert
@@ -73,7 +75,75 @@ async function checkUnexecutedAlertEndpoint() {
   assert.ok(!events.some((event) => event.event_type === 'action.completed'));
 }
 
+async function checkApprovalRaceAndDispatch() {
+  const response = () => ({
+    setHeader() {},
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; }
+  });
+  let reads = 0;
+  const db = {
+    from(table) {
+      if (table === 'spine_trust_registry') return { select() { return this; }, eq() { return this; }, async maybeSingle() { return { data: null, error: null }; } };
+      assert.equal(table, 'spine_approvals', 'losing approval must not audit, emit or execute');
+      return {
+        select() { return this; },
+        eq() { return this; },
+        update() { return this; },
+        async maybeSingle() {
+          return { data: reads++ === 0 ? { status: 'PENDING', envelope: envelope('sensor.read') } : null, error: null };
+        }
+      };
+    }
+  };
+  const handler = createHandler({
+    authenticateRequest: async () => ({ id: 'tenant-1' }),
+    serviceClientFactory: () => db
+  });
+  for (const route of ['unknown', '', ['approval', 'unknown']]) {
+    const res = response();
+    await handler({ method: 'POST', headers: {}, query: { route }, body: {} }, res);
+    assert.equal(res.statusCode, 404);
+  }
+  assert.equal(reads, 0);
+  const res = response();
+  await handler({ method: 'POST', headers: {}, query: { route: 'approval' }, body: { approval_id: 'test', decision: 'APPROVE' } }, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(reads, 2);
+}
+
+async function checkApprovalPolicyFailClosed() {
+  for (const scenario of [
+    { savedEnvelope: envelope('sensor.read'), trust: { data: { policy_state: POLICY.PROHIBITED }, error: null }, status: 403 },
+    { savedEnvelope: envelope('sensor.read'), trust: { data: null, error: new Error('fixture lookup failure') }, status: 500 },
+    { savedEnvelope: { ...envelope('sensor.read'), tenant_id: 'other-tenant' }, trust: null, status: 403 }
+  ]) {
+    let updates = 0;
+    const db = {
+      from(table) {
+        if (table === 'spine_approvals') return {
+          select() { return this; }, eq() { return this; },
+          update() { updates += 1; throw new Error('Unsafe approval write'); },
+          async maybeSingle() { return { data: { status: 'PENDING', envelope: scenario.savedEnvelope }, error: null }; }
+        };
+        if (table === 'spine_trust_registry') {
+          assert.ok(scenario.trust, 'invalid tenant must be rejected before trust lookup');
+          return { select() { return this; }, eq() { return this; }, async maybeSingle() { return scenario.trust; } };
+        }
+        throw new Error('Unsafe approval side effect');
+      }
+    };
+    const res = { setHeader() {}, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+    const handler = createHandler({ authenticateRequest: async () => ({ id: 'tenant-1' }), serviceClientFactory: () => db });
+    await handler({ method: 'POST', headers: {}, query: { route: 'approval' }, body: { approval_id: 'test', decision: 'APPROVE' } }, res);
+    assert.equal(res.statusCode, scenario.status);
+    assert.equal(updates, 0);
+  }
+}
+
 checkUnexecutedAlertEndpoint()
+  .then(checkApprovalRaceAndDispatch)
+  .then(checkApprovalPolicyFailClosed)
   .then(() => console.log('VELYQUA Stable Spine policy contract: OK'))
   .catch((error) => {
     console.error(error);

@@ -34,12 +34,12 @@ function withinBounds(action, parameters = {}) {
 function classifyAction(envelope, trustEntry) {
   const base = PLATFORM_RULES[envelope.action] || { state: POLICY.GATED };
   if (base.state === POLICY.PROHIBITED) return { state: POLICY.PROHIBITED, reason: 'Platform policy prohibits this action.' };
+  if (trustEntry?.policy_state === POLICY.PROHIBITED) return { state: POLICY.PROHIBITED, reason: 'Trust registry prohibits this action.' };
   if (base.state === POLICY.BOUNDED_AUTO && !withinBounds(envelope.action, envelope.parameters)) {
     return { state: POLICY.GATED, reason: 'Requested parameters exceed the platform autonomous envelope.', bounds: base.bounds };
   }
   if (base.non_graduatable) return { state: base.state, reason: 'Platform rule is permanently non-graduatable.' };
   if (trustEntry?.platform_locked) return { state: trustEntry.policy_state, reason: 'Platform-locked trust policy applies.' };
-  if (trustEntry?.policy_state === POLICY.PROHIBITED) return { state: POLICY.PROHIBITED, reason: 'Trust registry prohibits this action.' };
   if (trustEntry?.policy_state === POLICY.GATED) return { state: POLICY.GATED, reason: 'Tenant trust registry requires approval.' };
   return { state: base.state, reason: base.state === POLICY.AUTO ? 'Platform policy permits deterministic autonomy.' : 'Platform policy permits bounded autonomy.', bounds: base.bounds };
 }
