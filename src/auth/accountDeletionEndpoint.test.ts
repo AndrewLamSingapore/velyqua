@@ -40,6 +40,18 @@ describe('account deletion endpoint boundary', () => {
     expect(await response.json()).toEqual({deleted:true});
     expect(backend.deleteUser).toHaveBeenCalledExactlyOnceWith('authenticated-owner');
   });
+  it('rejects a mismatched owner precondition without deletion', async () => {
+    const backend = fixture();
+    for (const expected_owner of ['other', null, 123]) {
+      const response = await handleAccountDeletion(request('POST', JSON.stringify({ confirmation: 'DELETE', expected_owner })), backend);
+      expect(response.status).toBe(409);
+    }
+    expect(backend.deleteUser).not.toHaveBeenCalled();
+    const response = await handleAccountDeletion(request('POST', JSON.stringify({ confirmation: 'DELETE', expected_owner: 'authenticated-owner' })), backend);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deleted: true });
+    expect(backend.deleteUser).toHaveBeenCalledExactlyOnceWith('authenticated-owner');
+  });
   it('fails closed for rejected identity and conceals internal error details', async () => {
     const backend = fixture();
     backend.authenticate.mockResolvedValueOnce(null);

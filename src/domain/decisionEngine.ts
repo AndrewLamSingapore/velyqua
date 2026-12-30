@@ -1,10 +1,26 @@
 import { AquaState, Reading, Recommendation, Tank, WaterChangePreview, WaterParameter } from './types';
 import { usableNitrogenReading } from './readingValidation';
 
-const latest = (tank: Tank, parameter: WaterParameter) =>
-  tank.readings
-    .filter((reading) => reading.parameter === parameter && reading.sampleSource !== 'tap')
+const tankReadings = (tank: Tank, parameter: WaterParameter) =>
+  tank.readings.filter(reading => reading.parameter === parameter && reading.sampleSource !== 'tap');
+
+const verifiedTime = (reading: Reading, now: number) => {
+  const instant = Date.parse(reading.observedAt);
+  return Number.isFinite(instant) && instant <= now;
+};
+
+const latest = (tank: Tank, parameter: WaterParameter) => {
+  const now = Date.now();
+  return tankReadings(tank, parameter)
+    .filter(reading => verifiedTime(reading, now))
     .sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
+};
+
+// A timestamp that cannot establish ordering must not silently disappear from a decision.
+const hasUnverifiableTime = (tank: Tank, parameter: WaterParameter) => {
+  const now = Date.now();
+  return tankReadings(tank, parameter).some(reading => !verifiedTime(reading, now));
+};
 
 // Include malformed values at the selected instant as evidence requiring
 // verification; a valid sibling may still establish an attention signal.
@@ -25,37 +41,28 @@ const ageHours = (iso: string) => (Date.now() - Date.parse(iso)) / 3_600_000;
 
 const result = (state: AquaState, values: Omit<Recommendation, 'state'>): Recommendation => ({ state, ...values });
 
-export function activeBreathingReports(tank: Tank) {
-  // An ambiguous or incorrectly dated closure must never suppress a warning.
-  const now = Date.now();
-  return tank.activities.filter(item => {
-    if (item.type !== 'breathing_observation' || !item.breathing?.active) return false;
-    const observed = Date.parse(item.occurredAt);
-    if (!Number.isFinite(observed) || observed > now) return true;
-    return !tank.activities.some(outcome => {
-      if (outcome.type !== 'breathing_resolved' || outcome.relatedRecordId !== item.id) return false;
-      const closed = Date.parse(outcome.occurredAt);
-      return Number.isFinite(closed) && closed >= observed && closed <= now;
-    });
+/** Unverifiable chronology must never close a specific keeper concern. */
+function hasDatedClosure(tank: Tank, item: Tank['activities'][number], types: Tank['activities'][number]['type'][], now: number): boolean {
+  const observed = Date.parse(item.occurredAt);
+  if (!Number.isFinite(observed) || observed > now) return false;
+  return tank.activities.some(outcome => {
+    if (!types.includes(outcome.type) || outcome.relatedRecordId !== item.id) return false;
+    const closed = Date.parse(outcome.occurredAt);
+    return Number.isFinite(closed) && closed >= observed && closed <= now;
   });
 }
 
+export function activeBreathingReports(tank: Tank) {
+  const now = Date.now();
+  return tank.activities.filter(item => item.type === 'breathing_observation' && item.breathing?.active &&
+    !hasDatedClosure(tank, item, ['breathing_resolved'], now));
+}
 
 /** Preserve open cases until a dated, linked keeper outcome closes that specific case. */
 export function activeMissingReports(tank: Tank) {
   const now = Date.now();
-  return tank.activities.filter(item => {
-    if (item.type !== 'fish_missing') return false;
-    const observed = Date.parse(item.occurredAt);
-    // Uncertain chronology cannot establish that the missing fish was found.
-    if (!Number.isFinite(observed) || observed > now) return true;
-    return !tank.activities.some(outcome => {
-      if ((outcome.type !== 'fish_found' && outcome.type !== 'livestock_loss') ||
-          outcome.relatedRecordId !== item.id) return false;
-      const closed = Date.parse(outcome.occurredAt);
-      return Number.isFinite(closed) && closed >= observed && closed <= now;
-    });
-  });
+  return tank.activities.filter(item => item.type === 'fish_missing' &&
+    !hasDatedClosure(tank, item, ['fish_found', 'livestock_loss'], now));
 }
 
 export function evaluateTank(tank: Tank): Recommendation {
@@ -71,9 +78,13 @@ export function evaluateTank(tank: Tank): Recommendation {
   const assessment = evaluateConfirmedEvidence(tank);
   const pending = (['nitrite', 'ammonia'] as const).flatMap(parameter => {
     const confirmed = latest(tank, parameter);
-    const cutoff = usableNitrogenReading(confirmed) && coherentGroup(latestGroup(tank, confirmed)) && ageHours(confirmed.observedAt) >= 0 ? Date.parse(confirmed.observedAt) : -Infinity;
-    const uncertain = tank.activities.some(activity => activity.type === `uncertain_${parameter}` &&
-      activity.sampleSource !== 'tap' && Date.parse(activity.occurredAt) > cutoff);
+    const cutoff = usableNitrogenReading(confirmed) && coherentGroup(latestGroup(tank, confirmed)) && !hasUnverifiableTime(tank, parameter) && ageHours(confirmed.observedAt) >= 0 ? Date.parse(confirmed.observedAt) : -Infinity;
+    const uncertain = tank.activities.some(activity => {
+      if (activity.type !== `uncertain_${parameter}` || activity.sampleSource === 'tap') return false;
+      const observed = Date.parse(activity.occurredAt);
+      // Equal or unverifiable chronology cannot prove that the confirmed test superseded uncertainty.
+      return !Number.isFinite(observed) || observed >= cutoff;
+    });
     if (!uncertain) return [];
     const detail = usableNitrogenReading(confirmed)
       ? `Last confirmed ${parameter}: ${confirmed.value} ${confirmed.unit} · ${new Date(confirmed.observedAt).toLocaleString()}`
@@ -110,8 +121,8 @@ function evaluateConfirmedEvidence(tank: Tank): Recommendation {
   const groups = [ammonia, nitrite, nitrate].map(simultaneous);
   const conflicts = groups.filter(group => new Set(group.map(reading => reading.value)).size > 1);
   const concern = [...(groups[0] ?? []), ...(groups[1] ?? [])].find(reading => reading.value > 0);
-  const pending = Object.entries(nitrogen).filter(([, reading]) => !fresh(reading) ||
-    latestGroup(tank, reading).some(candidate => !usableNitrogenReading(candidate))).map(([name]) => name);
+  const pending = (Object.keys(nitrogen) as (keyof typeof nitrogen)[]).filter(parameter => !fresh(nitrogen[parameter]) ||
+    hasUnverifiableTime(tank, parameter) || latestGroup(tank, nitrogen[parameter]).some(candidate => !usableNitrogenReading(candidate)));
 
   if (concern) {
     return result('needs_attention', {
@@ -239,7 +250,7 @@ function evaluateConfirmedEvidence(tank: Tank): Recommendation {
 
 export function previewWaterChange(tank: Tank, percentage: number): WaterChangePreview | null {
   const nitrate = latest(tank, 'nitrate');
-  if (!usableNitrogenReading(nitrate) || !coherentGroup(latestGroup(tank, nitrate)) || ageHours(nitrate.observedAt) < 0 ||
+  if (hasUnverifiableTime(tank, 'nitrate') || !usableNitrogenReading(nitrate) || !coherentGroup(latestGroup(tank, nitrate)) || ageHours(nitrate.observedAt) < 0 ||
       tank.sourceWaterNitrate === undefined || !Number.isFinite(tank.sourceWaterNitrate) || tank.sourceWaterNitrate < 0 ||
       !Number.isFinite(percentage) || percentage < 0 || percentage > 100) return null;
   const fraction = percentage / 100;

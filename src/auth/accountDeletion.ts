@@ -1,3 +1,11 @@
+/** A destructive request must use the identity the owner confirmed, not a later shared session. */
+export function deletionAuthorization(expectedOwner: string, session: { user: { id: string }; access_token: string } | null): string {
+  if (!expectedOwner || session?.user.id !== expectedOwner || !session.access_token?.trim()) {
+    throw new Error('Account changed. Reopen account settings before deleting.');
+  }
+  return 'Bearer ' + session.access_token;
+}
+
 type DeletionOperations = {
   request: () => Promise<{ data: unknown; error: unknown }>;
   removeLocal: () => Promise<void>;

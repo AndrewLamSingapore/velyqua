@@ -29,6 +29,10 @@ export async function handleAccountDeletion(request: Request, backend: DeletionB
   try {
     const userId = await backend.authenticate(authorization);
     if (!userId) return json({ error: 'Invalid session.' }, 401);
+    // Older clients omit this precondition; it never selects the account to delete.
+    if ('expected_owner' in body && body.expected_owner !== userId) {
+      return json({ error: 'Account confirmation does not match the authenticated session.' }, 409);
+    }
     await backend.deleteUser(userId);
     return json({ deleted: true }, 200);
   } catch {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { completeAccountDeletion } from './accountDeletion';
+import { completeAccountDeletion, deletionAuthorization } from './accountDeletion';
 
 function fixture() {
   return {
@@ -45,5 +45,16 @@ describe('account deletion receipt and local completion', () => {
       else operations.signOut.mockResolvedValue({ error: new Error('offline') });
       expect(await completeAccountDeletion(operations)).toEqual({ localDataRemoved: true, signedOut: false });
     }
+  });
+});
+
+describe('owner-bound deletion authorization', () => {
+  it('rejects absent, switched and incomplete sessions before dispatch', () => {
+    for (const session of [null, { user: { id: 'other' }, access_token: 'fixture' }, { user: { id: 'owner' }, access_token: '' }]) {
+      expect(() => deletionAuthorization('owner', session)).toThrow('Account changed');
+    }
+  });
+  it('binds the destructive request to the verified owner token', () => {
+    expect(deletionAuthorization('owner', { user: { id: 'owner' }, access_token: 'fixture-token' })).toBe('Bearer fixture-token');
   });
 });

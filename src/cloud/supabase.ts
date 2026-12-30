@@ -1,7 +1,8 @@
 import { AppState } from 'react-native';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, Session, SupabaseClient } from '@supabase/supabase-js';
 import { setupURLPolyfill } from 'react-native-url-polyfill';
 import { secureSessionStorage } from '../auth/secureSessionStorage';
+import { recoverOwnerPassword } from '../auth/recoveryPassword';
 
 setupURLPolyfill();
 
@@ -40,4 +41,15 @@ if (supabase) {
 export function requireSupabase(): SupabaseClient {
   if (!supabase) throw new Error(`Cloud is not configured: ${cloudConfiguration.missing.join(', ')}`);
   return supabase;
+}
+
+export function updateRecoveryPassword(client: SupabaseClient, session: Session, password: string, active: () => boolean) {
+  if (!url || !publishableKey) throw new Error('Cloud is not configured.');
+  return recoverOwnerPassword({
+    session, password, active, url, publishableKey,
+    verifyOwner: async (token) => {
+      const { data, error } = await client.auth.getUser(token);
+      return error ? null : data.user?.id ?? null;
+    }
+  });
 }

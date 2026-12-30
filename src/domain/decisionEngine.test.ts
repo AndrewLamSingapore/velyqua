@@ -251,3 +251,42 @@ describe('missing report chronology', () => {
     expect(evaluateTank({ ...safeTank, activities: [missing, found] }).state).toBe('all_clear');
   });
 });
+
+describe('uncertain test chronology', () => {
+  it.each(['ammonia', 'nitrite'] as const)('requires a strictly later confirmation for %s', parameter => {
+    const reading = safeReadings.find(item => item.parameter === parameter)!;
+    const activity: Tank['activities'][number] = {
+      id: 'tied-uncertain', type: `uncertain_${parameter}`, occurredAt: reading.observedAt
+    };
+    const tank = { ...safeTank, activities: [activity] };
+    expect(evaluateTank(tank).title).toBe('Retest needed');
+    expect(evaluateTank({ ...tank, readings: [...tank.readings, { ...reading, id: 'later-confirmation', observedAt: hoursAgo(0.1) }] }).state).toBe('all_clear');
+    expect(evaluateTank({ ...tank, readings: tank.readings.map(item => item.parameter === parameter ? { ...item, value: 0.37 } : item) }).action).toContain('Retest needed');
+  });
+  it('does not hide uncertainty with malformed or future chronology; tap samples remain separate', () => {
+    const activity: Tank['activities'][number] = { id: 'unknown', type: 'uncertain_nitrite', occurredAt: 'invalid' };
+    for (const occurredAt of ['invalid', hoursAgo(-1)]) {
+      expect(evaluateTank({ ...safeTank, activities: [{ ...activity, occurredAt }] }).title).toBe('Retest needed');
+      expect(evaluateTank({ ...safeTank, activities: [{ ...activity, occurredAt, sampleSource: 'tap' }] }).state).toBe('all_clear');
+    }
+  });
+});
+
+describe('unverifiable measurement chronology', () => {
+  it('preserves a recent positive result and requests verification in either array order', () => {
+    const positive = { ...safeReadings[1], value: 0.37 };
+    for (const observedAt of ['invalid', hoursAgo(-1)]) {
+      const unknown = { ...safeReadings[1], id: 'unknown-time', observedAt };
+      for (const pair of [[positive, unknown], [unknown, positive]]) {
+        const tank = { ...safeTank, readings: [safeReadings[0], ...pair, safeReadings[2]] };
+        expect(evaluateTank(tank)).toMatchObject({ state: 'needs_attention', action: expect.stringContaining('nitrite') });
+        expect(evaluateTank({ ...tank, readings: tank.readings.map(item => item.parameter === 'nitrite' ? { ...item, value: 0 } : item) }).state).toBe('more_information_needed');
+      }
+    }
+  });
+  it('refuses nitrate arithmetic with unverifiable tank chronology but not tap chronology', () => {
+    const unknown = { ...safeReadings[2], id: 'bad-date', observedAt: 'invalid' };
+    expect(previewWaterChange({ ...safeTank, readings: [...safeReadings, unknown] }, 25)).toBeNull();
+    expect(previewWaterChange({ ...safeTank, readings: [...safeReadings, { ...unknown, sampleSource: 'tap' }] }, 25)?.estimatedNitrate).toBe(23.8);
+  });
+});

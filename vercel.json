@@ -1,5 +1,5 @@
 {
-  "git": { "deploymentEnabled": true },
+  "git": { "deploymentEnabled": { "main": true, "review/p0-integrated-20261209": false } },
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,
