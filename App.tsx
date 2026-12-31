@@ -1,6 +1,6 @@
+import {TaskFeedback} from './src/vendor/task-feedback/native.mjs';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   AppState,
   Linking,
@@ -321,7 +321,8 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
 
   return <SafeAreaView style={styles.safe}>
     <StatusBar style="dark" />
-    <ProductDashboard onEditTank={() => setEditingTank(true)} onResolveMissing={resolveMissing} tank={tank} syncLabel={statusLabel} publicAccess={publicAccess} onQuickUpdate={() => setQuick(true)} onAccount={() => { if (!publicAccess) setAccount(true); }} />
+    <ProductDashboard syncFeedback={<TaskFeedback color="#AAC4D4" state={publicAccess ? 'idle' : syncState === 'syncing' ? 'running' : syncState === 'synced' ? 'completed' : syncState === 'error' ? 'failed' : syncState === 'offline' ? 'offline' : 'queued'} label={visibleSyncLabel}
+      failure={syncError} recovery={syncState === 'error' || syncState === 'offline' ? 'Use Synchronise now in your account when connected.' : undefined} />} onEditTank={() => setEditingTank(true)} onResolveMissing={resolveMissing} tank={tank} syncLabel={statusLabel} publicAccess={publicAccess} onQuickUpdate={() => setQuick(true)} onAccount={() => { if (!publicAccess) setAccount(true); }} />
     {editingTank && <TankDetailsSheet tank={tank} onClose={() => setEditingTank(false)} onSave={async (name, profile, volume) => {
       const current = recordRef.current;
       if (!current) throw new Error('Aquarium record is unavailable.');
@@ -333,7 +334,7 @@ function TankApp({ session, publicAccess = false }: { session?: Session; publicA
 }
 
 function Loading({ label }: { label: string }) {
-  return <SafeAreaView style={styles.loading}><ActivityIndicator color={colors.teal} /><Text style={styles.loadingText}>{label}</Text></SafeAreaView>;
+  return <SafeAreaView style={styles.loading}><TaskFeedback color={colors.muted} state="running" detail={label} /></SafeAreaView>;
 }
 
 function TankDetailsSheet({ tank, onClose, onSave }: {
